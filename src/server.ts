@@ -35,6 +35,7 @@ import { OrganizationAdministrationService } from "./organization-administration
 import { verifyMigrations } from "./migrations.js";
 import { createWebhookAlertSink, OperationalMonitor } from "./operations.js";
 import { createOtlpExporter } from "./tracing.js";
+import { startReconciliationSchedule } from "./reconciliation-scheduler.js";
 import { VaultTransactionService } from "./vault-transaction-service.js";
 import { ResilientRpc } from "./resilient-rpc.js";
 import {
@@ -182,6 +183,9 @@ async function start(): Promise<void> {
     });
     if (privacy) registerPrivacyRoutes(app, accessControl, privacy);
     if (compliance) registerComplianceRoutes(app, accessControl, compliance);
+    const stopReconciliation = databasePool
+      ? startReconciliationSchedule(databasePool, config, operationalMonitor)
+      : () => {};
     const notificationWorker = setInterval(() => {
       void notifications.dispatch().catch(error =>
         operationalMonitor.recordDependencyFailure("database", "notification_dispatch", error));
@@ -189,6 +193,7 @@ async function start(): Promise<void> {
     notificationWorker.unref();
     app.addHook("onClose", async () => {
       clearInterval(notificationWorker);
+      stopReconciliation();
       if (databasePool) await databasePool.end();
     });
     await app.listen({ host: config.HOST, port: config.PORT });
