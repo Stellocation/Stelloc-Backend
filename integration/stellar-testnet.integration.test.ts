@@ -5,8 +5,8 @@ import { rpc, scValToNative } from "@stellar/stellar-sdk";
 
 // Deliberately no private keys are used or accepted by this evidence reader.
 // It validates transactions previously signed in a controlled Testnet fixture.
-// Without all four real transaction hashes the test is NOT a green substitute.
-const events = [
+// Without all five real transaction hashes the test is NOT a green substitute.
+const expectedEvents = [
   [
     "AllocationCreated",
     "allocation_created",
@@ -33,7 +33,7 @@ const events = [
 test("verify live Testnet contract allocation and payment events", async () => {
   const url = process.env.STELLAR_RPC_URL;
   const contractId = process.env.STELLOC_VAULT_CONTRACT_ID;
-  const hashes = events.map(([, , key]) => process.env[key]);
+  const hashes = expectedEvents.map(([, , key]) => process.env[key]);
   if (!url || !contractId || hashes.some((hash) => !hash)) {
     throw new Error(
       "Real Testnet RPC, contract ID and all five confirmed transaction hashes are required; skipped evidence is not a passing test",
@@ -48,8 +48,8 @@ test("verify live Testnet contract allocation and payment events", async () => {
     ledger: number;
     eventId: string | undefined;
   }> = [];
-  for (let i = 0; i < events.length; i += 1) {
-    const [action, expectedTopic] = events[i]!;
+  for (let i = 0; i < expectedEvents.length; i += 1) {
+    const [action, expectedTopic] = expectedEvents[i]!;
     const result = await server.getTransaction(hashes[i]!);
     assert.equal(result.status, "SUCCESS", action + " must be confirmed");
     const ledger = (result as unknown as { ledger?: number }).ledger;
@@ -57,12 +57,12 @@ test("verify live Testnet contract allocation and payment events", async () => {
       ledger && ledger > 0,
       "Confirmed transaction must report a ledger",
     );
-    const events = await server.getEvents({
+    const eventPage = await server.getEvents({
       startLedger: ledger!,
       filters: [{ type: "contract", contractIds: [contractId!] }],
       pagination: { limit: 100 },
     });
-    const matched = events.events.find((event) => {
+    const matched = eventPage.events.find((event) => {
       const item = event as unknown as {
         txHash?: string;
         contractId?: string;
