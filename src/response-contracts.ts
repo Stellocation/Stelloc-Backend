@@ -170,6 +170,22 @@ const contracts: Record<string, z.ZodTypeAny> = {
   "POST /v1/jobs/:id/retry": z.object({ retried: z.literal(true) }).strict(),
   "GET /v1/audit/allocations/:allocationId": events,
   "GET /v1/audit/payments/:paymentId": events,
+  "POST /v1/compliance/accept": z.object({ accepted: z.literal(true) }).strict(),
+  "POST /v1/privacy/requests": z.object({ id: uuid, status: z.literal("pending") }).strict(),
+  "GET /v1/privacy/requests": z.object({ requests: z.array(z.unknown()) }).strict(),
+  "GET /v1/privacy/export": z.object({
+    generatedAt: z.string(),
+    organization: z.unknown(),
+    members: z.array(z.unknown()),
+    roles: z.array(z.unknown()),
+    authorities: z.array(z.unknown()),
+    administrationEvents: z.array(z.unknown()),
+    finance: z.record(z.array(z.unknown())),
+    excluded: z.array(z.string()),
+  }).strict(),
+  "POST /v1/privacy/legal-holds": z.object({ id: uuid }).strict(),
+  "POST /v1/privacy/retention/run": z.object({ purgedPrivacyOperations: z.number().int().nonnegative() }).strict(),
+
 };
 export function validateResponseForMethod(
   method: string,
