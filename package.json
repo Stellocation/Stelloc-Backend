@@ -29,7 +29,8 @@
     "test:testnet": "node --import tsx --test integration/stellar-testnet.integration.test.ts",
     "release:readiness": "node --import tsx scripts/verify-release-readiness.ts",
     "incident:tabletop": "node --import tsx scripts/tabletop-rehearsal.ts",
-    "reconcile:vault": "node --import tsx scripts/reconcile-vault.ts"
+    "reconcile:vault": "node --import tsx scripts/reconcile-vault.ts",
+    "deployment:verify": "node --import tsx scripts/verify-public-deployment.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.4.0",

@@ -1,0 +1,45 @@
+name: Contributor task proposal
+description: Propose a focused, independently deliverable backend improvement
+title: "[Proposal]: "
+labels: ["triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Never include wallet secrets, credentials, personal data, or raw signed transaction payloads.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user, contributor, or operator problem needs to be solved?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Proposed independent scope
+      description: Describe one change that can be reviewed and merged without another proposal.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: "- [ ] Observable behaviour\n- [ ] Rejection or failure behaviour\n- [ ] Documentation"
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Test plan
+      description: Name the unit, integration, migration, or Testnet evidence expected.
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety confirmation
+      options:
+        - label: This proposal does not add backend custody or request wallet private keys.
+          required: true
+        - label: I have not included secrets, credentials, or personal data.
+          required: true
