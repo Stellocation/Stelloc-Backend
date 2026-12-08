@@ -28,7 +28,7 @@ orgs.addOrganization({ id: org, name: "Example" });
 orgs.addMember({ id: actor, organizationId: org, displayName: "Admin", stellarAddress: source });
 orgs.grantRole(actor, "organization_admin");
 
-test("rejects cross-tenant tokens before entering a protected workflow", () => {
+test("rejects cross-tenant tokens before entering a protected workflow", async () => {
   const access = new AccessControl({ ...config, STELLOC_ACCESS_TOKENS:
     JSON.stringify([{ token: "secret-test-token", organizationId: org, memberId: actor }]) });
   await assert.rejects(() => access.authenticate("Bearer secret-test-token", randomUUID()),

@@ -433,7 +433,7 @@ test("rejects a previously issued token after its member has been anonymized", a
   };
   const app = buildApp(secured, {
     accessControl: new AccessControl(secured),
-    principalStore: new OrganizationRepository(),
+    organizationStore: new OrganizationRepository(),
   });
   t.after(() => app.close());
   const response = await app.inject({
