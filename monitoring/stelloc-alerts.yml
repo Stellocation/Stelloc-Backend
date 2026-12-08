@@ -27,7 +27,7 @@ groups:
         annotations:
           summary: "Stelloc indexer stale or lag metric missing"
       - alert: StellocReconciliationMismatch
-        expr: stelloc_reconciliation_mismatches > 0 or absent(stelloc_reconciliation_last_run_timestamp_seconds)
+        expr: stelloc_reconciliation_mismatches > 0 or stelloc_reconciliation_inconclusive > 0 or absent(stelloc_reconciliation_last_run_timestamp_seconds)
         for: 5m
         labels:
           severity: critical

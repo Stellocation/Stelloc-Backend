@@ -94,6 +94,10 @@ export class OperationalMonitor {
       "reconciliation_mismatches",
       status === "mismatch" ? 1 : 0,
     );
+    this.indexerGauges.set(
+      "reconciliation_inconclusive",
+      status === "inconclusive" ? 1 : 0,
+    );
   }
 
   public recordTransactionState(state: "pending" | "success" | "failed") {
@@ -285,6 +289,11 @@ export class OperationalMonitor {
     lines.push(
       "stelloc_reconciliation_mismatches " +
         (this.indexerGauges.get("reconciliation_mismatches") ?? 0),
+    );
+    lines.push("# TYPE stelloc_reconciliation_inconclusive gauge");
+    lines.push(
+      "stelloc_reconciliation_inconclusive " +
+        (this.indexerGauges.get("reconciliation_inconclusive") ?? 0),
     );
     if (this.indexerGauges.has("reconciliation_last_run")) {
       lines.push(
