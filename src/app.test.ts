@@ -11,8 +11,22 @@ import { OrganizationAdministrationService } from "./organization-administration
 import { OperationalMonitor, type OperationalAlert } from "./operations.js";
 import { InMemoryVaultAuditStore } from "./vault-audit.js";
 
+const testOrganizationId = "9a86f1b9-71b8-4e1f-b50d-3fd2d7310c54";
+const testMemberId = "5e84b3b3-7345-49d2-bd65-4712e0f165aa";
+const authorizedHeaders = {
+  authorization: "Bearer default-test-token",
+  "x-stelloc-organization-id": testOrganizationId,
+};
+
 const config: AppConfig = {
   NODE_ENV: "test",
+  STELLOC_ACCESS_TOKENS: JSON.stringify([
+    {
+      token: "default-test-token",
+      organizationId: testOrganizationId,
+      memberId: testMemberId,
+    },
+  ]),
   HOST: "127.0.0.1",
   PORT: 3000,
   LOG_LEVEL: "fatal",
@@ -96,8 +110,16 @@ test("rejects untrusted browser origins and rate limits protected API calls", as
     "GET, POST, PATCH, DELETE, OPTIONS",
   );
 
-  const first = await app.inject({ method: "POST", url: "/v1/audit/index" });
-  const second = await app.inject({ method: "POST", url: "/v1/audit/index" });
+  const first = await app.inject({
+    method: "POST",
+    url: "/v1/audit/index",
+    headers: authorizedHeaders,
+  });
+  const second = await app.inject({
+    method: "POST",
+    url: "/v1/audit/index",
+    headers: authorizedHeaders,
+  });
   assert.equal(first.statusCode, 503);
   assert.equal(second.statusCode, 429);
 });
@@ -259,6 +281,7 @@ test("the API forbids a requester from authorizing their own payment", async (t)
   const response = await app.inject({
     method: "POST",
     url: "/v1/payment-approvals/authorize",
+    headers: authorizedHeaders,
     payload: {
       organizationId,
       vaultContractId:
@@ -280,6 +303,7 @@ test("the API rejects private key fields in vault transaction input", async (t) 
   const response = await app.inject({
     method: "POST",
     url: "/v1/vault/transactions",
+    headers: authorizedHeaders,
     payload: {
       action: "approve-payment",
       sourceAccount: "GB6EJKARUFK3MOVF76LFGPM26TZVH5T5AAXK6Q2PHTZADLHRCB74D5HJ",
@@ -299,7 +323,10 @@ test("the signed-XDR relay rejects secret key fields", async (t) => {
   const response = await app.inject({
     method: "POST",
     url: "/v1/vault/transactions/submit",
-    headers: { "idempotency-key": "a9d8061a-3704-4a5b-9eb5-f84dbe6eb664" },
+    headers: {
+      ...authorizedHeaders,
+      "idempotency-key": "a9d8061a-3704-4a5b-9eb5-f84dbe6eb664",
+    },
     payload: {
       signedTransactionXdr: "not-a-secret-key",
       secretKey: "SENSITIVE_KEY_MUST_NEVER_BE_ACCEPTED",
@@ -325,16 +352,32 @@ test("the API exposes allocation and payment audit histories", async (t) => {
       payload: { amount: "100" },
     },
   ]);
-  const app = buildApp(config, { vaultAuditStore: store });
+  const organizations = new OrganizationRepository();
+  organizations.addOrganization({ id: testOrganizationId, name: "Tenant A" });
+  organizations.addMember({
+    id: testMemberId,
+    organizationId: testOrganizationId,
+    stellarAddress: "GVIEWER",
+    displayName: "Auditor",
+  });
+  organizations.grantRole(testMemberId, "auditor");
+  const app = buildApp(config, {
+    vaultAuditStore: store,
+    organizationStore: organizations,
+    vaultTenantAccess: async (organizationId) =>
+      organizationId === testOrganizationId,
+  });
   t.after(() => app.close());
 
   const allocation = await app.inject({
     method: "GET",
     url: "/v1/audit/allocations/3",
+    headers: authorizedHeaders,
   });
   const payment = await app.inject({
     method: "GET",
     url: "/v1/audit/payments/9",
+    headers: authorizedHeaders,
   });
 
   assert.equal(allocation.statusCode, 200);

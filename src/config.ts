@@ -90,27 +90,14 @@ export function readConfig(
         throw error;
       }
     if (parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON) {
-      try {
-        parseLegalEligibility(parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON);
-      } catch (error) {
-        throw new ConfigurationError([
-          "STELLOC_COMPLIANCE_ELIGIBILITY_JSON: invalid signed-off eligibility records",
-          error instanceof Error ? error.message : "unknown error",
-        ]);
-      }
+      try { parseLegalEligibility(parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON); }
+      catch { throw new ConfigurationError(["STELLOC_COMPLIANCE_ELIGIBILITY_JSON: invalid eligibility manifest"]); }
     }
     if (parsed.data.NODE_ENV === "production" && !parsed.data.DATABASE_URL) {
       throw new ConfigurationError([
         "DATABASE_URL: is required in production for durable audit and authorization records",
       ]);
     }
-    if (
-      parsed.data.NODE_ENV === "production" &&
-      !parsed.data.STELLOC_ACCESS_TOKENS
-    )
-      throw new ConfigurationError([
-        "STELLOC_ACCESS_TOKENS: is required in production for authenticated API access",
-      ]);
     if (
       parsed.data.NODE_ENV === "production" &&
       !parsed.data.STELLOC_ALLOWED_ORIGINS

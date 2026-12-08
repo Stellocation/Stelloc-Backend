@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-
 import type { AppConfig } from "./config.js";
+import type { WalletAuthService } from "./wallet-auth.js";
 
 export interface AuthenticatedPrincipal {
   organizationId: string;
@@ -21,28 +21,34 @@ export class AccessControl {
   private readonly principals: Array<
     AuthenticatedPrincipal & { token: string }
   >;
-  public constructor(config: AppConfig) {
+
+  public constructor(
+    config: AppConfig,
+    private readonly walletAuth?: WalletAuthService,
+  ) {
     this.principals = config.STELLOC_ACCESS_TOKENS
       ? parseTokens(config.STELLOC_ACCESS_TOKENS)
       : [];
   }
-  public authenticate(
+
+  public async authenticate(
     authorization: string | undefined,
     organizationId: string | undefined,
-  ): AuthenticatedPrincipal {
+  ): Promise<AuthenticatedPrincipal> {
     if (!authorization?.startsWith("Bearer ") || !organizationId)
       throw new AccessControlError(
         "AUTHENTICATION_REQUIRED",
         "A bearer token and X-Stelloc-Organization-Id header are required",
       );
     const token = authorization.slice("Bearer ".length);
-    const principal = this.principals.find((candidate) =>
-      safeEqual(candidate.token, token),
+    let principal: AuthenticatedPrincipal | undefined = this.principals.find(
+      (candidate) => safeEqual(candidate.token, token),
     );
+    if (!principal) principal = await this.walletAuth?.principal(token);
     if (!principal)
       throw new AccessControlError(
         "INVALID_ACCESS_TOKEN",
-        "The access token is invalid",
+        "The access token is invalid or expired",
       );
     if (principal.organizationId !== organizationId)
       throw new AccessControlError(
@@ -69,6 +75,7 @@ function parseTokens(
     );
   }
 }
+
 function validToken(
   value: unknown,
 ): value is AuthenticatedPrincipal & { token: string } {
@@ -81,6 +88,7 @@ function validToken(
     })
   );
 }
+
 function safeEqual(left: string, right: string): boolean {
   const a = Buffer.from(left);
   const b = Buffer.from(right);

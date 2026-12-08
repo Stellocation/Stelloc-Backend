@@ -19,9 +19,9 @@ export class PrivacyService {
   ) {}
 
   private async requireAdmin(principal: AuthenticatedPrincipal): Promise<void> {
-    const member = await this.organizations.getMember(principal.memberId);
+    const member = await this.organizations.getMember(principal.memberId, principal.organizationId);
     if (!member || member.organizationId !== principal.organizationId ||
-        !await this.organizations.hasRole(principal.memberId, "organization_admin")) {
+        !await this.organizations.hasRole(principal.memberId, "organization_admin", principal.organizationId)) {
       throw new PrivacyError("ORGANIZATION_ADMIN_REQUIRED", "Organization administrator role required");
     }
   }
@@ -56,11 +56,17 @@ export class PrivacyService {
       const authorities = await client.query(
         "SELECT id,member_id,vault_contract_id,allocation_id,active,created_at,revoked_at FROM approval_authorities WHERE organization_id = $1 ORDER BY id",
         [principal.organizationId]);
+      const financeTables = ["organization_vaults", "allocations", "allocation_rules", "payments", "payment_approvals", "receipts"] as const;
+      const finance: Record<string, unknown[]> = {};
+      for (const table of financeTables) {
+        const result = await client.query(`SELECT * FROM ${table} WHERE organization_id = $1`, [principal.organizationId]);
+        finance[table] = result.rows;
+      }
       const administrationEvents = await client.query(
         "SELECT id,actor_member_id,event_type,target_member_id,target_authority_id,payload,created_at FROM organization_administration_events WHERE organization_id = $1 ORDER BY created_at,id",
         [principal.organizationId]);
       await this.log(client, principal, "export", null, {
-        sections: ["organization", "members", "roles", "authorities", "administrationEvents"],
+        sections: ["organization", "members", "roles", "authorities", "administrationEvents", "finance"],
       });
       await client.query("COMMIT");
       // Vault events and transaction submissions have no organization foreign key.
@@ -69,6 +75,7 @@ export class PrivacyService {
         generatedAt: new Date().toISOString(), organization: organization.rows[0],
         members: members.rows, roles: roles.rows, authorities: authorities.rows,
         administrationEvents: administrationEvents.rows,
+        finance,
         excluded: ["vault_audit_events", "wallet_transaction_submissions"],
       };
     } catch (error) {
@@ -122,6 +129,8 @@ export class PrivacyService {
         [principal.organizationId, memberId]);
       if (held.rowCount) throw new PrivacyError("LEGAL_HOLD_ACTIVE", "Legal hold blocks member anonymization", 409);
       await client.query("DELETE FROM member_roles WHERE organization_id = $1 AND member_id = $2", [principal.organizationId, memberId]);
+      await client.query("UPDATE wallet_auth_sessions SET revoked_at = NOW() WHERE organization_id = $1 AND member_id = $2 AND revoked_at IS NULL", [principal.organizationId, memberId]);
+      await client.query("UPDATE wallet_auth_challenges SET consumed_at = NOW() WHERE organization_id = $1 AND member_id = $2 AND consumed_at IS NULL", [principal.organizationId, memberId]);
       await client.query(
         "UPDATE approval_authorities SET active = false, revoked_at = NOW() WHERE organization_id = $1 AND member_id = $2 AND active",
         [principal.organizationId, memberId]);
@@ -168,7 +177,7 @@ export class PrivacyService {
     evidenceUrl?: string;
   }): Promise<void> {
     await this.requireAdmin(principal);
-    if (!await this.organizations.hasRole(input.ownerMemberId, "organization_admin"))
+    if (!await this.organizations.hasRole(input.ownerMemberId, "organization_admin", principal.organizationId))
       throw new PrivacyError("PRIVACY_OWNER_REQUIRED", "The assigned owner must be an organization administrator");
     const client = await this.pool.connect();
     try {

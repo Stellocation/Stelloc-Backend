@@ -71,9 +71,9 @@ export class ComplianceService {
     privacyAccepted: boolean;
     nonCustodialAccepted: boolean;
   }): Promise<void> {
-    const member = await this.organizations.getMember(principal.memberId);
+    const member = await this.organizations.getMember(principal.memberId, principal.organizationId);
     if (!member || member.organizationId !== principal.organizationId ||
-        !await this.organizations.hasRole(principal.memberId, "organization_admin")) {
+        !await this.organizations.hasRole(principal.memberId, "organization_admin", principal.organizationId)) {
       throw new ComplianceError("ORGANIZATION_ADMIN_REQUIRED", "Only an organization administrator can accept disclosures");
     }
     if (!accepted.termsAccepted || !accepted.privacyAccepted || !accepted.nonCustodialAccepted) {
@@ -109,7 +109,7 @@ export class ComplianceService {
   }
 
   public async requireAllowed(principal: AuthenticatedPrincipal): Promise<void> {
-    const member = await this.organizations.getMember(principal.memberId);
+    const member = await this.organizations.getMember(principal.memberId, principal.organizationId);
     if (!member || member.organizationId !== principal.organizationId)
       throw new ComplianceError("MEMBER_ORGANIZATION_MISMATCH",
         "Authenticated principal is not a member of the requested organization");

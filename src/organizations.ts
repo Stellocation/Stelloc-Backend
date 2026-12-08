@@ -4,6 +4,7 @@ export const memberRoles = [
   "approver",
   "requester",
   "auditor",
+  "viewer",
 ] as const;
 
 export type MemberRole = (typeof memberRoles)[number];
@@ -30,8 +31,15 @@ export interface ApprovalAuthority {
 }
 
 export interface OrganizationStore {
-  getMember(memberId: string): Promise<Member | undefined>;
-  hasRole(memberId: string, role: MemberRole): Promise<boolean>;
+  getMember(
+    memberId: string,
+    organizationId?: string,
+  ): Promise<Member | undefined>;
+  hasRole(
+    memberId: string,
+    role: MemberRole,
+    organizationId?: string,
+  ): Promise<boolean>;
   hasActiveApprovalAuthority(input: {
     organizationId: string;
     memberId: string;
@@ -40,9 +48,24 @@ export interface OrganizationStore {
   }): Promise<boolean>;
 }
 
+export interface AdministrationEvent {
+  id: string;
+  organizationId: string;
+  actorMemberId: string;
+  eventType: string;
+  targetMemberId?: string;
+  targetAuthorityId?: string;
+  payload: unknown;
+}
+
 export interface OrganizationAdministrationStore extends OrganizationStore {
   createMember(member: Member): Promise<void>;
   grantMemberRole(memberId: string, role: MemberRole): Promise<void>;
+  grantMemberRoleWithAudit?(
+    memberId: string,
+    role: MemberRole,
+    event: AdministrationEvent,
+  ): Promise<void>;
   createApprovalAuthority(authority: ApprovalAuthority): Promise<void>;
   revokeApprovalAuthority(id: string, organizationId: string): Promise<void>;
   recordAdministrationEvent(input: {
@@ -61,6 +84,7 @@ export class OrganizationRepository implements OrganizationAdministrationStore {
   private readonly members = new Map<string, Member>();
   private readonly roles = new Map<string, Set<MemberRole>>();
   private readonly approvalAuthorities = new Map<string, ApprovalAuthority>();
+  private readonly administrationEvents: AdministrationEvent[] = [];
 
   public addOrganization(organization: Organization): void {
     this.organizations.set(organization.id, organization);
@@ -111,13 +135,35 @@ export class OrganizationRepository implements OrganizationAdministrationStore {
       );
     authority.active = false;
   }
-  public async recordAdministrationEvent(): Promise<void> {}
-
-  public async getMember(memberId: string): Promise<Member | undefined> {
-    return this.members.get(memberId);
+  public async recordAdministrationEvent(
+    event: AdministrationEvent,
+  ): Promise<void> {
+    this.administrationEvents.push(event);
   }
 
-  public async hasRole(memberId: string, role: MemberRole): Promise<boolean> {
+  public getAdministrationEvents(): readonly AdministrationEvent[] {
+    return this.administrationEvents;
+  }
+
+  public async getMember(
+    memberId: string,
+    organizationId?: string,
+  ): Promise<Member | undefined> {
+    const member = this.members.get(memberId);
+    return member &&
+      (!organizationId || member.organizationId === organizationId)
+      ? member
+      : undefined;
+  }
+
+  public async hasRole(
+    memberId: string,
+    role: MemberRole,
+    organizationId?: string,
+  ): Promise<boolean> {
+    const member = this.members.get(memberId);
+    if (!member || (organizationId && member.organizationId !== organizationId))
+      return false;
     return this.roles.get(memberId)?.has(role) ?? false;
   }
 
@@ -148,17 +194,28 @@ export class OrganizationRepository implements OrganizationAdministrationStore {
 
 export class PostgresOrganizationRepository implements OrganizationAdministrationStore {
   public constructor(private readonly pool: import("pg").Pool) {}
-  public async getMember(memberId: string): Promise<Member | undefined> {
+  public async getMember(
+    memberId: string,
+    organizationId?: string,
+  ): Promise<Member | undefined> {
     const result = await this.pool.query<Member>(
-      `SELECT id, organization_id AS "organizationId", stellar_address AS "stellarAddress", display_name AS "displayName" FROM members WHERE id = $1 AND deleted_at IS NULL`,
-      [memberId],
+      `SELECT id, organization_id AS "organizationId", stellar_address AS "stellarAddress",
+         display_name AS "displayName" FROM members
+       WHERE id = $1 AND deleted_at IS NULL${organizationId ? " AND organization_id = $2" : ""}`,
+      organizationId ? [memberId, organizationId] : [memberId],
     );
     return result.rows[0];
   }
-  public async hasRole(memberId: string, role: MemberRole): Promise<boolean> {
+  public async hasRole(
+    memberId: string,
+    role: MemberRole,
+    organizationId?: string,
+  ): Promise<boolean> {
     const result = await this.pool.query(
-      "SELECT 1 FROM member_roles WHERE member_id = $1 AND role = $2",
-      [memberId, role],
+      `SELECT 1 FROM member_roles r JOIN members m
+        ON r.member_id = m.id AND r.organization_id = m.organization_id
+        WHERE r.member_id = $1 AND r.role = $2 AND m.deleted_at IS NULL${organizationId ? " AND r.organization_id = $3" : ""}`,
+      organizationId ? [memberId, role, organizationId] : [memberId, role],
     );
     return (result.rowCount ?? 0) > 0;
   }
@@ -196,6 +253,56 @@ export class PostgresOrganizationRepository implements OrganizationAdministratio
       [memberId, role],
     );
   }
+  public async grantMemberRoleWithAudit(
+    memberId: string,
+    role: MemberRole,
+    event: AdministrationEvent,
+  ) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        `INSERT INTO member_roles(organization_id, member_id, role)
+         SELECT organization_id, id, $2 FROM members
+         WHERE id = $1 AND organization_id = $3
+         ON CONFLICT DO NOTHING`,
+        [memberId, role, event.organizationId],
+      );
+      if ((result.rowCount ?? 0) === 0) {
+        const existing = await client.query(
+          "SELECT 1 FROM member_roles WHERE organization_id=$1 AND member_id=$2 AND role=$3",
+          [event.organizationId, memberId, role],
+        );
+        if ((existing.rowCount ?? 0) === 0)
+          throw new OrganizationError(
+            "MEMBER_NOT_FOUND",
+            "Member not found in organization",
+          );
+      }
+      await client.query(
+        `INSERT INTO organization_administration_events
+          (id, organization_id, actor_member_id, event_type, target_member_id,
+           target_authority_id, payload)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+        [
+          event.id,
+          event.organizationId,
+          event.actorMemberId,
+          event.eventType,
+          event.targetMemberId ?? null,
+          event.targetAuthorityId ?? null,
+          JSON.stringify(event.payload),
+        ],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   public async createApprovalAuthority(authority: ApprovalAuthority) {
     await this.pool.query(
       `INSERT INTO approval_authorities (id, organization_id, member_id, vault_contract_id, allocation_id, active) VALUES ($1, $2, $3, $4, $5, true)`,

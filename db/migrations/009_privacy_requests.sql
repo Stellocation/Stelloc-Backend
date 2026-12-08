@@ -1,13 +1,4 @@
--- Eliminate cross-tenant references that independent single-column FKs permit.
-ALTER TABLE members ADD CONSTRAINT members_tenant_id_unique UNIQUE (organization_id, id);
-ALTER TABLE member_roles ADD CONSTRAINT member_roles_tenant_member_fk
-  FOREIGN KEY (organization_id, member_id) REFERENCES members (organization_id, id);
-ALTER TABLE approval_authorities ADD CONSTRAINT approval_authorities_tenant_member_fk
-  FOREIGN KEY (organization_id, member_id) REFERENCES members (organization_id, id);
-ALTER TABLE organization_administration_events ADD CONSTRAINT administration_actor_tenant_fk
-  FOREIGN KEY (organization_id, actor_member_id) REFERENCES members (organization_id, id);
-ALTER TABLE organization_administration_events ADD CONSTRAINT administration_target_tenant_fk
-  FOREIGN KEY (organization_id, target_member_id) REFERENCES members (organization_id, id);
+-- Extends upstream tenant constraints introduced by migration 006.
 ALTER TABLE member_privacy_holds ADD CONSTRAINT privacy_holds_tenant_member_fk
   FOREIGN KEY (organization_id, member_id) REFERENCES members (organization_id, id);
 ALTER TABLE member_privacy_holds ADD CONSTRAINT privacy_holds_placer_tenant_fk

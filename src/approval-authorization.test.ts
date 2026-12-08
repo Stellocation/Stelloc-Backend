@@ -59,6 +59,7 @@ test("supports every Stelloc organization role", () => {
     "approver",
     "requester",
     "auditor",
+    "viewer",
   ]);
 });
 

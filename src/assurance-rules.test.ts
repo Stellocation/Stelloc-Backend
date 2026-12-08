@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
-import { Account, type Transaction } from "@stellar/stellar-sdk";
+import { Account } from "@stellar/stellar-sdk";
 import type { Pool } from "pg";
 
 import { AccessControl, AccessControlError } from "./access-control.js";

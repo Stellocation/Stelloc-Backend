@@ -1,4 +1,4 @@
-import { TransactionBuilder, rpc } from "@stellar/stellar-sdk";
+import { Keypair, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
 import type { Pool } from "pg";
 
 import type { AppConfig } from "./config.js";
@@ -6,6 +6,7 @@ import type { AppConfig } from "./config.js";
 export type ConfirmationState = "pending" | "success" | "failed";
 
 export interface SubmittedWalletTransaction {
+  organizationId?: string;
   idempotencyKey: string;
   transactionHash: string;
   submissionStatus: string;
@@ -13,27 +14,38 @@ export interface SubmittedWalletTransaction {
 }
 
 export interface WalletTransactionSubmissionStore {
-  get(idempotencyKey: string): Promise<SubmittedWalletTransaction | undefined>;
+  get(
+    idempotencyKey: string,
+    organizationId?: string,
+  ): Promise<SubmittedWalletTransaction | undefined>;
   getByHash(
     transactionHash: string,
+    organizationId?: string,
   ): Promise<SubmittedWalletTransaction | undefined>;
   save(record: SubmittedWalletTransaction): Promise<void>;
   updateConfirmation(
     transactionHash: string,
     confirmationState: ConfirmationState,
+    organizationId?: string,
   ): Promise<void>;
 }
 
 export class InMemoryWalletTransactionSubmissionStore implements WalletTransactionSubmissionStore {
   private readonly records = new Map<string, SubmittedWalletTransaction>();
 
-  public async get(idempotencyKey: string) {
-    return this.records.get(idempotencyKey);
+  public async get(idempotencyKey: string, organizationId?: string) {
+    const record = this.records.get(idempotencyKey);
+    return record &&
+      (!organizationId || record.organizationId === organizationId)
+      ? record
+      : undefined;
   }
 
-  public async getByHash(transactionHash: string) {
+  public async getByHash(transactionHash: string, organizationId?: string) {
     return [...this.records.values()].find(
-      (record) => record.transactionHash === transactionHash,
+      (record) =>
+        record.transactionHash === transactionHash &&
+        (!organizationId || record.organizationId === organizationId),
     );
   }
 
@@ -44,8 +56,9 @@ export class InMemoryWalletTransactionSubmissionStore implements WalletTransacti
   public async updateConfirmation(
     transactionHash: string,
     confirmationState: ConfirmationState,
+    organizationId?: string,
   ) {
-    const record = await this.getByHash(transactionHash);
+    const record = await this.getByHash(transactionHash, organizationId);
     if (record) record.confirmationState = confirmationState;
   }
 }
@@ -53,22 +66,26 @@ export class InMemoryWalletTransactionSubmissionStore implements WalletTransacti
 export class PostgresWalletTransactionSubmissionStore implements WalletTransactionSubmissionStore {
   public constructor(private readonly pool: Pool) {}
 
-  public async get(idempotencyKey: string) {
+  public async get(idempotencyKey: string, organizationId?: string) {
     const result = await this.pool.query<SubmittedWalletTransaction>(
-      `SELECT idempotency_key AS "idempotencyKey", transaction_hash AS "transactionHash",
-        submission_status AS "submissionStatus", confirmation_state AS "confirmationState"
-       FROM wallet_transaction_submissions WHERE idempotency_key = $1`,
-      [idempotencyKey],
+      `SELECT organization_id AS "organizationId", idempotency_key AS "idempotencyKey",
+        transaction_hash AS "transactionHash", submission_status AS "submissionStatus",
+        confirmation_state AS "confirmationState"
+       FROM wallet_transaction_submissions
+       WHERE idempotency_key = $1${organizationId ? " AND organization_id = $2" : ""}`,
+      organizationId ? [idempotencyKey, organizationId] : [idempotencyKey],
     );
     return result.rows[0];
   }
 
-  public async getByHash(transactionHash: string) {
+  public async getByHash(transactionHash: string, organizationId?: string) {
     const result = await this.pool.query<SubmittedWalletTransaction>(
-      `SELECT idempotency_key AS "idempotencyKey", transaction_hash AS "transactionHash",
-        submission_status AS "submissionStatus", confirmation_state AS "confirmationState"
-       FROM wallet_transaction_submissions WHERE transaction_hash = $1`,
-      [transactionHash],
+      `SELECT organization_id AS "organizationId", idempotency_key AS "idempotencyKey",
+        transaction_hash AS "transactionHash", submission_status AS "submissionStatus",
+        confirmation_state AS "confirmationState"
+       FROM wallet_transaction_submissions
+       WHERE transaction_hash = $1${organizationId ? " AND organization_id = $2" : ""}`,
+      organizationId ? [transactionHash, organizationId] : [transactionHash],
     );
     return result.rows[0];
   }
@@ -76,14 +93,15 @@ export class PostgresWalletTransactionSubmissionStore implements WalletTransacti
   public async save(record: SubmittedWalletTransaction) {
     await this.pool.query(
       `INSERT INTO wallet_transaction_submissions
-        (idempotency_key, transaction_hash, submission_status, confirmation_state)
-       VALUES ($1, $2, $3, $4)
+        (idempotency_key, transaction_hash, submission_status, confirmation_state, organization_id)
+       VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (idempotency_key) DO NOTHING`,
       [
         record.idempotencyKey,
         record.transactionHash,
         record.submissionStatus,
         record.confirmationState,
+        record.organizationId ?? null,
       ],
     );
   }
@@ -91,11 +109,14 @@ export class PostgresWalletTransactionSubmissionStore implements WalletTransacti
   public async updateConfirmation(
     transactionHash: string,
     confirmationState: ConfirmationState,
+    organizationId?: string,
   ) {
     await this.pool.query(
       `UPDATE wallet_transaction_submissions SET confirmation_state = $2
-       WHERE transaction_hash = $1`,
-      [transactionHash, confirmationState],
+       WHERE transaction_hash = $1${organizationId ? " AND organization_id = $3" : ""}`,
+      organizationId
+        ? [transactionHash, confirmationState, organizationId]
+        : [transactionHash, confirmationState],
     );
   }
 }
@@ -130,6 +151,8 @@ export class WalletTransactionSubmissionService {
   public async submit(
     signedTransactionXdr: string,
     idempotencyKey: string,
+    organizationId?: string,
+    signerAddress?: string,
   ): Promise<SubmittedWalletTransaction> {
     let transaction: ReturnType<typeof TransactionBuilder.fromXDR>;
     try {
@@ -145,6 +168,27 @@ export class WalletTransactionSubmissionService {
       );
     }
 
+    if (signerAddress) {
+      let signedByCaller = false;
+      try {
+        const signer = Keypair.fromPublicKey(signerAddress);
+        signedByCaller = transaction.signatures.some((signature) =>
+          signer.verify(
+            Buffer.from(transaction.hash()),
+            Buffer.from(signature.signature.toXDR()),
+          ),
+        );
+      } catch {
+        signedByCaller = false;
+      }
+      if (!signedByCaller)
+        throw new WalletTransactionSubmissionError(
+          "CALLER_SIGNATURE_REQUIRED",
+          "The authenticated wallet must sign the submitted transaction",
+          403,
+        );
+    }
+
     if (transaction.signatures.length === 0) {
       throw new WalletTransactionSubmissionError(
         "UNSIGNED_TRANSACTION",
@@ -154,7 +198,7 @@ export class WalletTransactionSubmissionService {
     }
 
     const transactionHash = Buffer.from(transaction.hash()).toString("hex");
-    const existing = await this.store.get(idempotencyKey);
+    const existing = await this.store.get(idempotencyKey, organizationId);
     if (existing) {
       if (existing.transactionHash !== transactionHash) {
         throw new WalletTransactionSubmissionError(
@@ -181,6 +225,7 @@ export class WalletTransactionSubmissionService {
 
     const confirmationState = await this.confirmationState(transactionHash);
     const record: SubmittedWalletTransaction = {
+      ...(organizationId ? { organizationId } : {}),
       idempotencyKey,
       // Derive the returned hash from the exact envelope the wallet signed.
       // RPC returns the same hash, but retaining this local derivation also
@@ -195,8 +240,9 @@ export class WalletTransactionSubmissionService {
 
   public async status(
     transactionHash: string,
+    organizationId?: string,
   ): Promise<SubmittedWalletTransaction> {
-    const record = await this.store.getByHash(transactionHash);
+    const record = await this.store.getByHash(transactionHash, organizationId);
     if (!record) {
       throw new WalletTransactionSubmissionError(
         "TRANSACTION_NOT_FOUND",
@@ -206,7 +252,11 @@ export class WalletTransactionSubmissionService {
     }
     const confirmationState = await this.confirmationState(transactionHash);
     if (confirmationState !== record.confirmationState) {
-      await this.store.updateConfirmation(transactionHash, confirmationState);
+      await this.store.updateConfirmation(
+        transactionHash,
+        confirmationState,
+        organizationId,
+      );
       record.confirmationState = confirmationState;
     }
     return record;
