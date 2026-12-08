@@ -90,7 +90,22 @@ export class VaultReconciler {
       snapshot.contractId !== contractId
     )
       throw new Error("Tenant mismatch in reconciliation snapshot");
-    const latestLedger = await this.chain.latestLedger();
+    let latestLedger: number;
+    try {
+      latestLedger = await this.chain.latestLedger();
+      if (!Number.isSafeInteger(latestLedger) || latestLedger < 1)
+        throw new Error("Invalid latest ledger");
+    } catch {
+      const inconclusive: ReconciliationResult = {
+        id: randomUUID(), organizationId, contractId,
+        latestLedger: 0, indexedLedger: snapshot.indexedLedger,
+        status: "inconclusive", findings: [],
+        checkedAt: new Date().toISOString(),
+        reason: "Could not verify authoritative Stellar ledger or network",
+      };
+      await this.store.save(inconclusive);
+      return inconclusive;
+    }
     const findings: ReconciliationFinding[] = [];
     let reason: string | undefined;
     const compare = (

@@ -23,7 +23,7 @@
     "release:verify": "tsx src/verify-mainnet-release.ts",
     "check": "npm run format:check && npm run typecheck && npm test && npm run build && npm run openapi:check && npm run test:coverage",
     "openapi:check": "node --import tsx src/verify-openapi.ts",
-    "test:db": "node --import tsx --test src/postgres-migrations.test.ts src/postgres-auth.test.ts",
+    "test:db": "node --import tsx --test src/postgres-migrations.test.ts src/postgres-auth.test.ts src/postgres-reconciliation.test.ts",
     "test:coverage": "node --experimental-test-coverage --test-coverage-lines=45 --test-coverage-functions=45 --test-coverage-branches=40 --import tsx --test src/**/*.test.ts",
     "test:privacy-integration": "node --import tsx --test integration/postgres.integration.test.ts",
     "test:testnet": "node --import tsx --test integration/stellar-testnet.integration.test.ts",

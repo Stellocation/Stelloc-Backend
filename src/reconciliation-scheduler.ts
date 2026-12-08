@@ -31,6 +31,12 @@ export function startReconciliationSchedule(
       }>(
         "SELECT organization_id::text,vault_contract_id FROM organization_vaults ORDER BY organization_id,vault_contract_id",
       );
+      monitor.beginReconciliationCycle();
+      if (vaults.rows.length === 0) {
+        monitor.recordReconciliation("inconclusive");
+        await monitor.recordDependencyFailure("security", "vault_reconciliation",
+          new Error("No assigned vaults can be reconciled"));
+      }
       for (const vault of vaults.rows) {
         if (!active) return;
         try {

@@ -88,3 +88,17 @@ test("security alerts do not include raw error details", async () => {
   assert.equal(alerts.length, 1);
   assert.doesNotMatch(JSON.stringify(alerts), /secret-token/);
 });
+
+test("reconciliation gauges preserve one mismatched vault across subsequent clean vaults", () => {
+  const monitor = new OperationalMonitor();
+  monitor.beginReconciliationCycle();
+  monitor.recordReconciliation("mismatch");
+  monitor.recordReconciliation("matched");
+  monitor.recordReconciliation("inconclusive");
+  assert.match(monitor.renderPrometheus(), /stelloc_reconciliation_mismatches 1/);
+  assert.match(monitor.renderPrometheus(), /stelloc_reconciliation_inconclusive 1/);
+  monitor.beginReconciliationCycle();
+  monitor.recordReconciliation("matched");
+  assert.match(monitor.renderPrometheus(), /stelloc_reconciliation_mismatches 0/);
+  assert.match(monitor.renderPrometheus(), /stelloc_reconciliation_inconclusive 0/);
+});

@@ -87,3 +87,19 @@ test("failed page persistence does not advance the cursor", async () => {
     undefined,
   );
 });
+
+test("final complete page records the proven RPC scan watermark only after durable save", async () => {
+  const store = new InMemoryVaultAuditStore();
+  const marked: number[] = [];
+  const indexer = new VaultAuditIndexer(config,{
+    getCursor: store.getCursor.bind(store),
+    savePage: store.savePage.bind(store),
+    markScannedThrough: async (_contract,ledger) => { marked.push(ledger); },
+    listAllocation: store.listAllocation.bind(store),
+    listPayment: store.listPayment.bind(store),
+  },{
+    getEvents: async () => ({ cursor: "new-cursor", events: [], latestLedger: 101 }),
+  });
+  assert.equal((await indexer.sync()).indexed,0);
+  assert.deepEqual(marked,[101]);
+});

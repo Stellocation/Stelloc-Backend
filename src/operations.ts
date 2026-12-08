@@ -84,20 +84,23 @@ export class OperationalMonitor {
     }
   }
 
+  public beginReconciliationCycle() {
+    this.indexerGauges.set("reconciliation_mismatches", 0);
+    this.indexerGauges.set("reconciliation_inconclusive", 0);
+  }
+
   public recordReconciliation(status: "matched" | "mismatch" | "inconclusive") {
     this.increment("reconciliation|" + status);
     this.indexerGauges.set(
       "reconciliation_last_run",
       Math.floor(this.now().getTime() / 1000),
     );
-    this.indexerGauges.set(
-      "reconciliation_mismatches",
-      status === "mismatch" ? 1 : 0,
-    );
-    this.indexerGauges.set(
-      "reconciliation_inconclusive",
-      status === "inconclusive" ? 1 : 0,
-    );
+    if (status === "mismatch")
+      this.indexerGauges.set("reconciliation_mismatches",
+        (this.indexerGauges.get("reconciliation_mismatches") ?? 0) + 1);
+    if (status === "inconclusive")
+      this.indexerGauges.set("reconciliation_inconclusive",
+        (this.indexerGauges.get("reconciliation_inconclusive") ?? 0) + 1);
   }
 
   public recordTransactionState(state: "pending" | "success" | "failed") {
