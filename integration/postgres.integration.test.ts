@@ -72,7 +72,7 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
     );
 
     await assert.rejects(
-      pool.query("INSERT INTO members (id,organization_id,stellar_address,display_name) VALUES ($1,$2,'X','Duplicate')",
+      pool.query("INSERT INTO members (id,organization_id,stellar_address,display_name) VALUES ($1,$2,'GSUBJECT','Duplicate')",
         [randomUUID(), organizationId]),
       { code: "23505" },
     );
