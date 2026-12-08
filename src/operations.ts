@@ -72,6 +72,12 @@ export class OperationalMonitor {
     }
   }
 
+  public recordReconciliation(status: "matched" | "mismatch" | "inconclusive") {
+    this.increment("reconciliation|" + status);
+    this.indexerGauges.set("reconciliation_last_run", Math.floor(this.now().getTime() / 1000));
+    this.indexerGauges.set("reconciliation_mismatches", status === "mismatch" ? 1 : 0);
+  }
+
   public recordTransactionState(state: "pending" | "success" | "failed") {
     this.increment("transaction|" + state);
   }
@@ -199,6 +205,12 @@ export class OperationalMonitor {
       lines.push("# HELP stelloc_indexer_lag_seconds Age of the latest indexed ledger event.");
       lines.push("# TYPE stelloc_indexer_lag_seconds gauge");
       lines.push("stelloc_indexer_lag_seconds " + this.indexerGauges.get("lag_seconds"));
+    }
+    lines.push("# TYPE stelloc_reconciliation_mismatches gauge");
+    lines.push("stelloc_reconciliation_mismatches " + (this.indexerGauges.get("reconciliation_mismatches") ?? 0));
+    if (this.indexerGauges.has("reconciliation_last_run")) {
+      lines.push("# TYPE stelloc_reconciliation_last_run_timestamp_seconds gauge");
+      lines.push("stelloc_reconciliation_last_run_timestamp_seconds " + this.indexerGauges.get("reconciliation_last_run"));
     }
     return `${lines.join("\n")}\n`;
   }

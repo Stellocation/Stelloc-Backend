@@ -10,6 +10,7 @@ import type { AppConfig } from "./config.js";
 const supportedEventTypes = new Set([
   "AllocationCreated",
   "FundsDeposited",
+  "FundsReclaimed",
   "PaymentRequested",
   "PaymentApproved",
   "PaymentExecuted",
@@ -38,10 +39,12 @@ export interface VaultAuditStore {
   listAllocation(
     contractId: string,
     allocationId: string,
+    organizationId?: string,
   ): Promise<VaultAuditRecord[]>;
   listPayment(
     contractId: string,
     paymentId: string,
+    organizationId?: string,
   ): Promise<VaultAuditRecord[]>;
 }
 
@@ -375,7 +378,7 @@ function toAuditRecord(
   const allocationId =
     eventType === "PaymentRequested"
       ? stringId(event.topics[2])
-      : eventType === "AllocationCreated" || eventType === "FundsDeposited"
+      : eventType === "AllocationCreated" || eventType === "FundsDeposited" || eventType === "FundsReclaimed"
         ? stringId(event.topics[1])
         : undefined;
 

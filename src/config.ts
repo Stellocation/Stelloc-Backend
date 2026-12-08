@@ -30,6 +30,7 @@ const environmentSchema = z.object({
   STELLOC_NOTIFICATION_SMS_WEBHOOK_URL: z.string().url().optional(),
   STELLOC_AUDIT_SIGNING_KEY: z.string().min(32).optional(),
   STELLOC_VAULT_ORGANIZATION_ID: z.string().uuid().optional(),
+  STELLOC_RECONCILIATION_SOURCE_ACCOUNT: z.string().regex(/^G[A-Z2-7]{55}$/).optional(),
   STELLAR_NETWORK_PASSPHRASE: z.string().min(1),
   STELLOC_VAULT_CONTRACT_ID: z
     .string()

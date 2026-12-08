@@ -18,5 +18,6 @@ test("discovers the complete ordered production migration set", async () => {
     "012_immutable_policy_audit.sql",
     "013_privacy_and_compliance.sql",
     "014_privacy_requests.sql",
+    "015_vault_reconciliation.sql",
   ]);
 });

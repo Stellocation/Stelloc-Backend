@@ -26,7 +26,10 @@
     "test:db": "node --import tsx --test src/postgres-migrations.test.ts src/postgres-auth.test.ts",
     "test:coverage": "node --experimental-test-coverage --test-coverage-lines=45 --test-coverage-functions=45 --test-coverage-branches=40 --import tsx --test src/**/*.test.ts",
     "test:privacy-integration": "node --import tsx --test integration/postgres.integration.test.ts",
-    "test:testnet": "node --import tsx --test integration/stellar-testnet.integration.test.ts"
+    "test:testnet": "node --import tsx --test integration/stellar-testnet.integration.test.ts",
+    "release:readiness": "node --import tsx scripts/verify-release-readiness.ts",
+    "incident:tabletop": "node --import tsx scripts/tabletop-rehearsal.ts",
+    "reconcile:vault": "node --import tsx scripts/reconcile-vault.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.4.0",
