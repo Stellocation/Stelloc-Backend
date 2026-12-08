@@ -4,6 +4,10 @@ import { Pool } from "pg";
 
 import { ApprovalAuthorizationService } from "./approval-authorization.js";
 import { AccessControl } from "./access-control.js";
+import { ComplianceService } from "./compliance.js";
+import { registerComplianceRoutes } from "./compliance-routes.js";
+import { PrivacyService } from "./privacy.js";
+import { registerPrivacyRoutes } from "./privacy-routes.js";
 import {
   ConnectionCodeService,
   InMemoryConnectionCodeStore,
@@ -73,6 +77,18 @@ async function start(): Promise<void> {
         ? new PostgresWalletAuthStore(databasePool)
         : new InMemoryWalletAuthStore(),
     );
+    const accessControl = new AccessControl(config, walletAuth);
+    const compliance = databasePool
+      ? new ComplianceService(databasePool, organizations, config)
+      : undefined;
+    const privacy = databasePool
+      ? new PrivacyService(
+          databasePool,
+          organizations,
+          config.STELLOC_ACCOUNT_RETENTION_DAYS ?? 365,
+          config.STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS ?? 2555,
+        )
+      : undefined;
     const jobs = databasePool
       ? new JobQueue(new PostgresJobStore(databasePool))
       : undefined;
@@ -138,7 +154,8 @@ async function start(): Promise<void> {
         if (databasePool) await databasePool.query("SELECT 1");
         await rpc.getLatestLedger();
       },
-      accessControl: new AccessControl(config, walletAuth),
+      accessControl,
+      compliance,
       walletAuth,
       organizationStore: organizations,
       vaultTenantAccess: async (organizationId, contractId) => {
@@ -163,6 +180,8 @@ async function start(): Promise<void> {
       ),
       vaultAuditStore: auditStore,
     });
+    if (privacy) registerPrivacyRoutes(app, accessControl, privacy);
+    if (compliance) registerComplianceRoutes(app, accessControl, compliance);
     const notificationWorker = setInterval(() => {
       void notifications.dispatch().catch(error =>
         operationalMonitor.recordDependencyFailure("database", "notification_dispatch", error));
