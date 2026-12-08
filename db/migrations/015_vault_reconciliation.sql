@@ -1,4 +1,6 @@
 -- Append-only operator evidence. Never mutate treasury or chain balances.
+-- Store scan watermarks only after complete event pages are committed.
+ALTER TABLE vault_event_cursors ADD COLUMN last_scanned_ledger BIGINT;
 CREATE TABLE vault_reconciliation_runs (
  id UUID PRIMARY KEY,
  organization_id UUID NOT NULL,
