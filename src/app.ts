@@ -8,7 +8,7 @@ import { z } from "zod";
 import { AccessControl, AccessControlError } from "./access-control.js";
 import { ComplianceError, ComplianceService } from "./compliance.js";
 import { OrganizationAdministrationService } from "./organization-administration.js";
-import { OrganizationError, memberRoles } from "./organizations.js";
+import { OrganizationError, memberRoles, type OrganizationStore } from "./organizations.js";
 
 import {
   ApprovalAuthorizationService,
@@ -122,6 +122,7 @@ export interface AppDependencies {
   readiness?: () => Promise<void>;
   operationalMonitor?: OperationalMonitor;
   compliance?: ComplianceService;
+  principalStore?: OrganizationStore;
 }
 
 export function buildApp(
@@ -237,6 +238,24 @@ export function buildApp(
             });
         throw error;
       }
+    });
+
+  if (accessControl && dependencies.principalStore)
+    app.addHook("onRequest", async (request, reply) => {
+      if (!request.url.startsWith("/v1/")) return;
+      const authenticated = accessControl.authenticate(
+        request.headers.authorization,
+        request.headers["x-stelloc-organization-id"] as string | undefined,
+      );
+      const member = await dependencies.principalStore!.getMember(authenticated.memberId);
+      if (!member || member.organizationId !== authenticated.organizationId)
+        return reply.status(403).send({
+          error: {
+            code: "PRINCIPAL_NOT_ACTIVE",
+            message: "The authenticated member is not active in the requested organization",
+            requestId: request.id,
+          },
+        });
     });
 
   // All financial operations fail closed unless current legal eligibility and

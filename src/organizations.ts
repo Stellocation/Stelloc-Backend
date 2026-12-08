@@ -150,7 +150,7 @@ export class PostgresOrganizationRepository implements OrganizationAdministratio
   public constructor(private readonly pool: import("pg").Pool) {}
   public async getMember(memberId: string): Promise<Member | undefined> {
     const result = await this.pool.query<Member>(
-      `SELECT id, organization_id AS "organizationId", stellar_address AS "stellarAddress", display_name AS "displayName" FROM members WHERE id = $1`,
+      `SELECT id, organization_id AS "organizationId", stellar_address AS "stellarAddress", display_name AS "displayName" FROM members WHERE id = $1 AND deleted_at IS NULL`,
       [memberId],
     );
     return result.rows[0];

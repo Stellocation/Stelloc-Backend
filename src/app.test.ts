@@ -378,3 +378,29 @@ test("compliance gate blocks financial operations before contacting Stellar RPC"
   assert.equal(response.statusCode, 403);
   assert.equal(response.json().error.code, "COMPLIANCE_ATTESTATION_REQUIRED");
 });
+
+test("rejects a previously issued token after its member has been anonymized", async (t) => {
+  const organizationId = "9a86f1b9-71b8-4e1f-b50d-3fd2d7310c54";
+  const memberId = "5e84b3b3-7345-49d2-bd65-4712e0f165aa";
+  const secured = {
+    ...config,
+    STELLOC_ACCESS_TOKENS: JSON.stringify([
+      { token: "revoked-test-token", organizationId, memberId },
+    ]),
+  };
+  const app = buildApp(secured, {
+    accessControl: new AccessControl(secured),
+    principalStore: new OrganizationRepository(),
+  });
+  t.after(() => app.close());
+  const response = await app.inject({
+    method: "GET",
+    url: "/v1/audit/allocations/1",
+    headers: {
+      authorization: "Bearer revoked-test-token",
+      "x-stelloc-organization-id": organizationId,
+    },
+  });
+  assert.equal(response.statusCode, 403);
+  assert.equal(response.json().error.code, "PRINCIPAL_NOT_ACTIVE");
+});

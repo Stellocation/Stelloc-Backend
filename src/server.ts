@@ -74,6 +74,7 @@ async function start(): Promise<void> {
         : undefined,
       accessControl,
       compliance,
+      principalStore: organizations,
       approvalAuthorization: new ApprovalAuthorizationService(organizations),
       organizationAdministration: new OrganizationAdministrationService(
         organizations,
