@@ -318,3 +318,7 @@ before deploying.
 
 These features do **not** override Soroban contract enforcement, and a signed
 application audit manifest is not a substitute for on-chain confirmation.
+
+### Privacy and compliance workflows
+
+The API now supports scoped privacy requests, legal holds, anonymization, retention, and organization-level compliance attestations. See [Privacy and compliance](docs/compliance-and-privacy.md). After deploying upstream migrations 001–012, apply migrations 013–014 before enabling these endpoints. An independently reviewed eligibility manifest and approved release policy are required for financial operations; real Stellar Testnet evidence and legal signoff remain external release requirements.

@@ -16,5 +16,7 @@ test("discovers the complete ordered production migration set", async () => {
     "010_transaction_lifecycle.sql",
     "011_opt_in_notifications.sql",
     "012_immutable_policy_audit.sql",
+    "013_privacy_and_compliance.sql",
+    "014_privacy_requests.sql",
   ]);
 });
