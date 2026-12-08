@@ -7,7 +7,6 @@ import {
   type MainnetRelease,
 } from "./mainnet-release.js";
 import { parseReleasePolicy, ReleasePolicyError } from "./release-policy.js";
-import { parseLegalEligibility } from "./compliance.js";
 
 export const STELLAR_MAINNET_PASSPHRASE =
   "Public Global Stellar Network ; September 2015";
@@ -24,6 +23,12 @@ const environmentSchema = z.object({
     .default("info"),
   STELLOC_NETWORK_MODE: z.enum(["testnet", "mainnet"]).default("testnet"),
   STELLAR_RPC_URL: z.string().url(),
+  STELLAR_RPC_FALLBACK_URLS: z.string().optional(),
+  STELLAR_RPC_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).optional(),
+  STELLOC_NOTIFICATION_EMAIL_WEBHOOK_URL: z.string().url().optional(),
+  STELLOC_NOTIFICATION_SMS_WEBHOOK_URL: z.string().url().optional(),
+  STELLOC_AUDIT_SIGNING_KEY: z.string().min(32).optional(),
+  STELLOC_VAULT_ORGANIZATION_ID: z.string().uuid().optional(),
   STELLAR_NETWORK_PASSPHRASE: z.string().min(1),
   STELLOC_VAULT_CONTRACT_ID: z
     .string()
@@ -33,22 +38,12 @@ const environmentSchema = z.object({
   STELLOC_ACCESS_TOKENS: z.string().min(2).optional(),
   STELLOC_ALLOWED_ORIGINS: z.string().optional(),
   STELLOC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).optional(),
+  STELLOC_TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(5).optional(),
+  STELLOC_OTLP_TRACES_URL: z.string().url().optional(),
+  STELLOC_OTLP_AUTHORIZATION: z.string().min(1).optional(),
   STELLOC_METRICS_TOKEN: z.string().min(32).optional(),
   STELLOC_ALERT_WEBHOOK_URL: z.string().url().optional(),
   STELLOC_RELEASE_POLICY_JSON: z.string().min(2).optional(),
-  STELLOC_COMPLIANCE_ELIGIBILITY_JSON: z.string().min(2).optional(),
-  STELLOC_ACCOUNT_RETENTION_DAYS: z.coerce
-    .number()
-    .int()
-    .min(30)
-    .max(3650)
-    .optional(),
-  STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS: z.coerce
-    .number()
-    .int()
-    .min(365)
-    .max(36500)
-    .optional(),
   STELLOC_MAINNET_RELEASE_JSON: z.string().min(2).optional(),
   STELLOC_BACKEND_REVISION: z
     .string()
@@ -74,6 +69,26 @@ export function readConfig(
 ): AppConfig {
   const parsed = environmentSchema.safeParse(environment);
   if (parsed.success) {
+    const origins = (parsed.data.STELLOC_ALLOWED_ORIGINS ?? "")
+      .split(",").map(origin => origin.trim()).filter(Boolean);
+    if (new Set(origins).size !== origins.length)
+      throw new ConfigurationError(["STELLOC_ALLOWED_ORIGINS: duplicate origins are not permitted"]);
+    for (const origin of origins) {
+      let valid = false;
+      try {
+        const url = new URL(origin);
+        valid = url.origin === origin && !url.username && !url.password &&
+          (url.protocol === "https:" ||
+           (parsed.data.NODE_ENV !== "production" && url.protocol === "http:"));
+      } catch {
+        valid = false;
+      }
+      if (!valid)
+        throw new ConfigurationError(["STELLOC_ALLOWED_ORIGINS: use exact, canonical HTTPS origins in production"]);
+    }
+    if (parsed.data.NODE_ENV === "production" && parsed.data.STELLOC_OTLP_TRACES_URL &&
+        !parsed.data.STELLOC_OTLP_TRACES_URL.startsWith("https:"))
+      throw new ConfigurationError(["STELLOC_OTLP_TRACES_URL: production collector must use HTTPS"]);
     let mainnetRelease: MainnetRelease | undefined;
     if (parsed.data.STELLOC_MAINNET_RELEASE_JSON)
       try {
@@ -99,15 +114,21 @@ export function readConfig(
           );
         throw error;
       }
-    if (parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON) {
-      try {
-        parseLegalEligibility(parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON);
-      } catch {
-        throw new ConfigurationError([
-          "STELLOC_COMPLIANCE_ELIGIBILITY_JSON: invalid eligibility manifest",
-        ]);
+    if (parsed.data.STELLAR_RPC_FALLBACK_URLS) {
+      for (const candidate of parsed.data.STELLAR_RPC_FALLBACK_URLS.split(",")) {
+        try {
+          const url = new URL(candidate.trim());
+          if (url.protocol !== "https:") throw new Error("HTTPS required");
+          if (parsed.data.STELLOC_NETWORK_MODE === "mainnet" &&
+              url.href.toLowerCase().includes("testnet"))
+            throw new Error("Testnet fallback on Mainnet");
+        } catch {
+          throw new ConfigurationError(["STELLAR_RPC_FALLBACK_URLS: endpoints must be HTTPS and match the network"]);
+        }
       }
     }
+    if (parsed.data.NODE_ENV === "production" && !parsed.data.STELLOC_AUDIT_SIGNING_KEY)
+      throw new ConfigurationError(["STELLOC_AUDIT_SIGNING_KEY: required for production signed audit exports"]);
     if (parsed.data.NODE_ENV === "production" && !parsed.data.DATABASE_URL) {
       throw new ConfigurationError([
         "DATABASE_URL: is required in production for durable audit and authorization records",

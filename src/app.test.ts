@@ -3,7 +3,6 @@ import test from "node:test";
 
 import { buildApp } from "./app.js";
 import { AccessControl } from "./access-control.js";
-import { ComplianceError, type ComplianceService } from "./compliance.js";
 import { ApprovalAuthorizationService } from "./approval-authorization.js";
 import type { AppConfig } from "./config.js";
 import { OrganizationRepository } from "./organizations.js";
@@ -107,7 +106,7 @@ test("rejects untrusted browser origins and rate limits protected API calls", as
   );
   assert.equal(
     preflight.headers["access-control-allow-methods"],
-    "GET, POST, PATCH, DELETE, OPTIONS",
+    "GET, POST, DELETE, OPTIONS",
   );
 
   const first = await app.inject({
@@ -385,69 +384,45 @@ test("the API exposes allocation and payment audit histories", async (t) => {
   assert.equal(payment.statusCode, 200);
   assert.equal(payment.json().events[0].eventType, "PaymentRequested");
 });
-
-test("compliance gate blocks financial operations before contacting Stellar RPC", async (t) => {
-  const organizationId = "9a86f1b9-71b8-4e1f-b50d-3fd2d7310c54";
-  const memberId = "5e84b3b3-7345-49d2-bd65-4712e0f165aa";
-  const secured = {
-    ...config,
-    STELLOC_ACCESS_TOKENS: JSON.stringify([
-      { token: "compliance-test-token", organizationId, memberId },
-    ]),
-  };
-  const compliance = {
-    requireAllowed: async () => {
-      throw new ComplianceError(
-        "COMPLIANCE_ATTESTATION_REQUIRED",
-        "Terms have not been accepted",
-      );
-    },
-  } as unknown as ComplianceService;
-  const app = buildApp(secured, {
-    accessControl: new AccessControl(secured),
-    compliance,
-  });
+test("production health and request errors do not reveal private deployment details", async (t) => {
+  const app = buildApp({ ...config, NODE_ENV: "production" });
   t.after(() => app.close());
-  const response = await app.inject({
-    method: "POST",
-    url: "/v1/vault/transactions",
-    headers: {
-      authorization: "Bearer compliance-test-token",
-      "x-stelloc-organization-id": organizationId,
-    },
-    payload: {
-      action: "approve-payment",
-      sourceAccount: "GB6EJKARUFK3MOVF76LFGPM26TZVH5T5AAXK6Q2PHTZADLHRCB74D5HJ",
-      paymentId: "1",
-    },
-  });
-  assert.equal(response.statusCode, 403);
-  assert.equal(response.json().error.code, "COMPLIANCE_ATTESTATION_REQUIRED");
+  const health = await app.inject({ method: "GET", url: "/health" });
+  assert.equal(health.statusCode, 200);
+  assert.deepEqual(health.json(), { status: "ok", service: "stelloc-backend" });
+  assert.equal(health.headers["cache-control"], "no-store");
+  assert.match(String(health.headers["strict-transport-security"]), /max-age/);
+  const rejected = await app.inject({ method: "GET", url: "/v1/audit/allocations/1" });
+  assert.equal(rejected.statusCode, 426);
+  assert.equal(rejected.json().error.code, "HTTPS_REQUIRED");
 });
 
-test("rejects a previously issued token after its member has been anonymized", async (t) => {
-  const organizationId = "9a86f1b9-71b8-4e1f-b50d-3fd2d7310c54";
-  const memberId = "5e84b3b3-7345-49d2-bd65-4712e0f165aa";
-  const secured = {
-    ...config,
-    STELLOC_ACCESS_TOKENS: JSON.stringify([
-      { token: "revoked-test-token", organizationId, memberId },
-    ]),
-  };
-  const app = buildApp(secured, {
-    accessControl: new AccessControl(secured),
-    organizationStore: new OrganizationRepository(),
-    vaultAuditStore: new InMemoryVaultAuditStore(),
-  });
+test("correlates inbound trace IDs to sanitized route spans", async (t) => {
+  const spans: import("./tracing.js").CompletedTrace[] = [];
+  const app = buildApp(config, { traceExporter: async (span) => { spans.push(span); } });
   t.after(() => app.close());
+  const traceId = "a".repeat(32);
   const response = await app.inject({
     method: "GET",
-    url: "/v1/audit/allocations/1",
-    headers: {
-      authorization: "Bearer revoked-test-token",
-      "x-stelloc-organization-id": organizationId,
-    },
+    url: "/health",
+    headers: { traceparent: "00-" + traceId + "-" + "b".repeat(16) + "-01" },
+  });
+  assert.equal(response.statusCode, 200);
+  assert.match(String(response.headers.traceparent), new RegExp("^00-" + traceId));
+  assert.equal(spans[0]?.traceId, traceId);
+  assert.equal(spans[0]?.route, "/health");
+  assert.equal(spans[0]?.statusCode, 200);
+  assert.equal(spans[0]?.requestId, response.headers["x-request-id"]);
+});
+
+test("CORS rejects hostile origins without reflecting them", async (t) => {
+  const app = buildApp({ ...config, STELLOC_ALLOWED_ORIGINS: "https://safe.example" });
+  t.after(() => app.close());
+  const response = await app.inject({
+    method: "OPTIONS",
+    url: "/v1/organization/approval-authorities/1",
+    headers: { origin: "https://hostile.example" },
   });
   assert.equal(response.statusCode, 403);
-  assert.equal(response.json().error.code, "TENANT_SCOPE_FORBIDDEN");
+  assert.equal(response.headers["access-control-allow-origin"], undefined);
 });

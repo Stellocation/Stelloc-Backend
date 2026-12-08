@@ -279,6 +279,42 @@ See [LICENSE](LICENSE) for the repository's Apache 2.0 license.
 
 Maintained by [Stellocation](https://github.com/Stellocation).
 
-## Assurance, privacy and compliance
+## Secure API workflows (issues #36–#40)
 
-See [Privacy and compliance operating guide](docs/compliance-and-privacy.md) for legal eligibility, user disclosures, organization-scoped export, data-subject requests, legal holds, and retention. `npm run check` enforces unit coverage; `npm run test:integration` uses an isolated PostgreSQL test database; `npm run test:testnet` independently verifies real confirmed Testnet transaction hashes. These controls do not replace external Mainnet legal signoff.
+The backend implements hashed, time-limited, one-use organisation connection codes,
+per-actor and per-endpoint rate budgets, strict request/response contracts, durable
+tenant-scoped financial idempotency, and a PostgreSQL-backed job queue. Apply
+`db/migrations/008_security_workflows.sql` using `npm run migrate` **before**
+deploying the updated server or worker. See
+[security and job runbook](docs/security-workflows.md) for API examples, failure
+recovery, deployment ordering and boundary conditions.
+
+Run the API with `npm start` and a **separate worker** with `npm run worker`;
+the worker requires `DATABASE_URL`. Queue state survives service restarts,
+and `POST /v1/audit/index` enqueues an audit job in database-backed
+deployments. The backend does not store raw connection codes or wallet keys.
+Financial operations intentionally remain blocked after an uncertain outcome
+until they are reconciled, rather than risking a double submission.
+
+The connection-code redemption response is **not a bearer access token**. It
+verifies possession of a one-use code for an existing member but does not
+automatically create a login session. Production callers still need managed
+organisation-scoped bearer credentials, and Mainnet remains disabled until
+independent release approval.
+
+## Reliability, notifications and immutable evidence
+
+The backend implements bounded, circuit-broken Stellar RPC reads with network-validated
+fallbacks; signed submissions are never blindly retransmitted after ambiguous RPC
+failures. The Soroban indexer checkpoints events and cursors together and supports
+bounded backfill with lag metrics. Durable transaction lifecycle states can be
+recovered by hash after a browser restart.
+
+Notification delivery is opt-in and role-aware, with internal inbox, email/SMS
+adapter webhooks, retry limits and operational metrics. Application audit events are
+append-only and tenant-scoped, with SHA-256 chaining and HMAC-signed export manifests.
+Review the full [reliability and audit operations guide](docs/rpc-indexer-lifecycle-notifications-audit.md)
+before deploying.
+
+These features do **not** override Soroban contract enforcement, and a signed
+application audit manifest is not a substitute for on-chain confirmation.

@@ -145,6 +145,7 @@ test("rejects Testnet configuration when Mainnet is requested", () => {
         STELLOC_ALLOWED_ORIGINS: "https://app.example.org",
         STELLOC_METRICS_TOKEN: "a-secure-monitoring-token-with-32-characters",
         STELLOC_ALERT_WEBHOOK_URL: "https://alerts.example.org/stelloc",
+        STELLOC_AUDIT_SIGNING_KEY: "a-long-dedicated-audit-signing-secret-key-for-tests",
       }),
     (error: unknown) => {
       assert.ok(error instanceof ConfigurationError);
@@ -168,6 +169,7 @@ test("accepts explicit Mainnet production configuration", () => {
     STELLOC_ALLOWED_ORIGINS: "https://app.example.org",
     STELLOC_METRICS_TOKEN: "a-secure-monitoring-token-with-32-characters",
     STELLOC_ALERT_WEBHOOK_URL: "https://alerts.example.org/stelloc",
+    STELLOC_AUDIT_SIGNING_KEY: "a-long-dedicated-audit-signing-secret-key-for-tests",
     STELLOC_RELEASE_POLICY_JSON: approvedPolicyJson,
     STELLOC_MAINNET_RELEASE_JSON: approvedReleaseJson,
     STELLOC_BACKEND_REVISION: "b".repeat(40),
@@ -186,6 +188,7 @@ test("keeps a production deployment on Testnet unless Mainnet is explicit", () =
     STELLOC_ALLOWED_ORIGINS: "https://app.example.org",
     STELLOC_METRICS_TOKEN: "a-secure-monitoring-token-with-32-characters",
     STELLOC_ALERT_WEBHOOK_URL: "https://alerts.example.org/stelloc",
+    STELLOC_AUDIT_SIGNING_KEY: "a-long-dedicated-audit-signing-secret-key-for-tests",
   });
   assert.equal(config.STELLOC_NETWORK_MODE, "testnet");
   assert.equal(config.NODE_ENV, "production");
@@ -200,6 +203,24 @@ test("requires an explicit browser origin allowlist in production", () => {
       STELLOC_ACCESS_TOKENS: "[]",
       STELLOC_METRICS_TOKEN: "a-secure-monitoring-token-with-32-characters",
       STELLOC_ALERT_WEBHOOK_URL: "https://alerts.example.org/stelloc",
+      STELLOC_AUDIT_SIGNING_KEY: "a-long-dedicated-audit-signing-secret-key-for-tests",
     }),
+  );
+});
+test("rejects wildcard, path-bearing and insecure production CORS origins", () => {
+  for (const origins of ["*", "https://app.example.org/path", "http://app.example.org"]) {
+    assert.throws(
+      () => readConfig({ ...validEnvironment, NODE_ENV: "production", STELLOC_ALLOWED_ORIGINS: origins }),
+      (error: unknown) => error instanceof ConfigurationError &&
+        error.issues.some((issue) => issue.includes("STELLOC_ALLOWED_ORIGINS")),
+    );
+  }
+});
+
+test("rejects plaintext production OTLP endpoints", () => {
+  assert.throws(
+    () => readConfig({ ...validEnvironment, NODE_ENV: "production", STELLOC_OTLP_TRACES_URL: "http://collector.example/v1/traces" }),
+    (error: unknown) => error instanceof ConfigurationError &&
+      error.issues.some((issue) => issue.includes("STELLOC_OTLP_TRACES_URL")),
   );
 });

@@ -25,7 +25,7 @@ test("records dependency failures and delivers a redacted operational alert", as
     dependency: "database",
     operation: "readiness",
     occurredAt: "2026-12-06T12:00:00.000Z",
-    message: "connection refused",
+    message: "Operational dependency or security control reported a failure",
   });
   assert.match(
     monitor.renderPrometheus(),
@@ -55,4 +55,25 @@ test("deduplicates repeated alerts during the cooldown while retaining metrics",
     monitor.renderPrometheus(),
     /stelloc_dependency_failures_total\{dependency="stellar_rpc",operation="event_index"\} 2/,
   );
+});
+
+test("exports operational latency, transaction state and indexer metrics", () => {
+  const monitor = new OperationalMonitor();
+  monitor.recordHttpLatency("POST", "/v1/vault/transactions", 83);
+  monitor.recordTransactionState("pending");
+  monitor.recordIndexerLagSeconds(7);
+  monitor.recordAbuse("financial", "rate_limited");
+  const metrics = monitor.renderPrometheus();
+  assert.match(metrics, /stelloc_http_duration_seconds_count.* 1/);
+  assert.match(metrics, /stelloc_transaction_states_total.*pending.* 1/);
+  assert.match(metrics, /stelloc_indexer_lag_seconds 7/);
+  assert.match(metrics, /stelloc_abuse_events_total.*financial.*rate_limited.* 1/);
+});
+
+test("security alerts do not include raw error details", async () => {
+  const alerts: OperationalAlert[] = [];
+  const monitor = new OperationalMonitor({ alertSink: async (alert) => { alerts.push(alert); } });
+  await monitor.recordDependencyFailure("security", "rate_limit", new Error("Bearer secret-token"));
+  assert.equal(alerts.length, 1);
+  assert.doesNotMatch(JSON.stringify(alerts), /secret-token/);
 });

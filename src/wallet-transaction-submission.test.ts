@@ -126,3 +126,19 @@ test("refreshes a stored transaction to confirmed when RPC reports success", asy
 
   assert.equal(result.confirmationState, "success");
 });
+
+test("records ambiguous RPC failures without rebroadcasting the signed envelope", async () => {
+  let sent = 0;
+  const store = new InMemoryWalletTransactionSubmissionStore();
+  const service = new WalletTransactionSubmissionService(config, store, {
+    sendTransaction: async () => { sent++; throw new Error("RPC response lost"); },
+  } as never);
+  const xdr = signedXdr();
+  const idempotencyKey = "898501dc-6416-4929-8fc5-d51357f16d34";
+  const first = await service.submit(xdr, idempotencyKey);
+  const second = await service.submit(xdr, idempotencyKey);
+  assert.equal(sent, 1);
+  assert.equal(first.submissionStatus, "UNKNOWN_RPC_RESULT");
+  assert.equal(first.confirmationState, "pending");
+  assert.equal(second.transactionHash, first.transactionHash);
+});

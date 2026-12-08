@@ -11,6 +11,8 @@ import {
 
 import type { AppConfig } from "./config.js";
 import { parseReleasePolicy } from "./release-policy.js";
+import { ResilientRpc } from "./resilient-rpc.js";
+import type { TransactionLifecycleService } from "./transaction-lifecycle.js";
 
 const vaultContractErrors: Record<number, { code: string; message: string }> = {
   3: {
@@ -134,9 +136,12 @@ export class VaultTransactionService {
 
   public constructor(
     private readonly config: AppConfig,
-    private readonly soroban: SorobanRpcClient = new rpc.Server(
+    private readonly soroban: SorobanRpcClient = new ResilientRpc(
       config.STELLAR_RPC_URL,
+      (config.STELLAR_RPC_FALLBACK_URLS ?? "").split(",").map(value => value.trim()).filter(Boolean),
+      { timeoutMs: config.STELLAR_RPC_TIMEOUT_MS, expectedNetworkPassphrase: config.STELLAR_NETWORK_PASSPHRASE },
     ),
+    private readonly lifecycle?: TransactionLifecycleService,
   ) {
     this.contract = new Contract(config.STELLOC_VAULT_CONTRACT_ID);
     this.supportedTokenContractIds = config.STELLOC_RELEASE_POLICY_JSON
@@ -149,6 +154,7 @@ export class VaultTransactionService {
 
   public async prepare(
     request: VaultTransactionRequest,
+    organizationId?: string,
   ): Promise<PreparedVaultTransaction> {
     if (!StrKey.isValidEd25519PublicKey(request.sourceAccount)) {
       throw new VaultTransactionError(
@@ -180,7 +186,8 @@ export class VaultTransactionService {
         .setTimeout(300)
         .build();
       const prepared = await this.soroban.prepareTransaction(transaction);
-
+      const transactionHash = Buffer.from(prepared.hash()).toString("hex");
+      await this.lifecycle?.recordPrepared(transactionHash, request.action, this.config.STELLOC_VAULT_CONTRACT_ID, organizationId);
       return {
         action: request.action,
         contractId: this.config.STELLOC_VAULT_CONTRACT_ID,
@@ -188,6 +195,8 @@ export class VaultTransactionService {
       };
     } catch (error) {
       if (error instanceof VaultTransactionError) throw error;
+      if (error instanceof Error && error.name === "RpcDegradedError")
+        throw new VaultTransactionError("STELLAR_RPC_UNAVAILABLE", "Stellar RPC is temporarily degraded", 503);
       throw mapSorobanError(error);
     }
   }

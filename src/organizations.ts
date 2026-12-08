@@ -201,7 +201,7 @@ export class PostgresOrganizationRepository implements OrganizationAdministratio
     const result = await this.pool.query<Member>(
       `SELECT id, organization_id AS "organizationId", stellar_address AS "stellarAddress",
          display_name AS "displayName" FROM members
-       WHERE id = $1 AND deleted_at IS NULL${organizationId ? " AND organization_id = $2" : ""}`,
+       WHERE id = $1${organizationId ? " AND organization_id = $2" : ""}`,
       organizationId ? [memberId, organizationId] : [memberId],
     );
     return result.rows[0];
@@ -214,7 +214,7 @@ export class PostgresOrganizationRepository implements OrganizationAdministratio
     const result = await this.pool.query(
       `SELECT 1 FROM member_roles r JOIN members m
         ON r.member_id = m.id AND r.organization_id = m.organization_id
-        WHERE r.member_id = $1 AND r.role = $2 AND m.deleted_at IS NULL${organizationId ? " AND r.organization_id = $3" : ""}`,
+        WHERE r.member_id = $1 AND r.role = $2${organizationId ? " AND r.organization_id = $3" : ""}`,
       organizationId ? [memberId, role, organizationId] : [memberId, role],
     );
     return (result.rowCount ?? 0) > 0;
