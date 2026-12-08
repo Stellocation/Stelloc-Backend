@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { buildApp } from "./app.js";
 import { AccessControl } from "./access-control.js";
+import { ComplianceError, type ComplianceService } from "./compliance.js";
 import { ApprovalAuthorizationService } from "./approval-authorization.js";
 import type { AppConfig } from "./config.js";
 import { OrganizationRepository } from "./organizations.js";
@@ -340,4 +341,40 @@ test("the API exposes allocation and payment audit histories", async (t) => {
   assert.equal(allocation.json().events[0].eventId, "event-1");
   assert.equal(payment.statusCode, 200);
   assert.equal(payment.json().events[0].eventType, "PaymentRequested");
+});
+
+test("compliance gate blocks financial operations before contacting Stellar RPC", async (t) => {
+  const organizationId = "9a86f1b9-71b8-4e1f-b50d-3fd2d7310c54";
+  const memberId = "5e84b3b3-7345-49d2-bd65-4712e0f165aa";
+  const secured = {
+    ...config,
+    STELLOC_ACCESS_TOKENS: JSON.stringify([
+      { token: "compliance-test-token", organizationId, memberId },
+    ]),
+  };
+  const compliance = {
+    requireAllowed: async () => {
+      throw new ComplianceError("COMPLIANCE_ATTESTATION_REQUIRED", "Terms have not been accepted");
+    },
+  } as unknown as ComplianceService;
+  const app = buildApp(secured, {
+    accessControl: new AccessControl(secured),
+    compliance,
+  });
+  t.after(() => app.close());
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/vault/transactions",
+    headers: {
+      authorization: "Bearer compliance-test-token",
+      "x-stelloc-organization-id": organizationId,
+    },
+    payload: {
+      action: "approve-payment",
+      sourceAccount: "GB6EJKARUFK3MOVF76LFGPM26TZVH5T5AAXK6Q2PHTZADLHRCB74D5HJ",
+      paymentId: "1",
+    },
+  });
+  assert.equal(response.statusCode, 403);
+  assert.equal(response.json().error.code, "COMPLIANCE_ATTESTATION_REQUIRED");
 });

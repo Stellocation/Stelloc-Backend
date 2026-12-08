@@ -130,11 +130,47 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
       member.organization_id === organizationId));
     assert.deepEqual(exportBefore.excluded,
       ["vault_audit_events", "wallet_transaction_submissions"]);
+    const deletionRequestId = await privacy.submitRequest(
+      { organizationId, memberId: subjectId }, "delete",
+    );
+    const queue = await privacy.listRequests(principal);
+    assert.equal(queue.length, 1);
+    assert.equal(queue[0]?.status, "pending");
+    await assert.rejects(
+      privacy.processRequest(principal, {
+        requestId: deletionRequestId,
+        ownerMemberId: adminId,
+        status: "completed",
+        evidenceUrl: "https://example.org/proof-of-erasure",
+      }),
+      (error: unknown) => error instanceof PrivacyError && error.code === "DELETION_NOT_EXECUTED",
+    );
+    await privacy.processRequest(principal, {
+      requestId: deletionRequestId,
+      ownerMemberId: adminId,
+      status: "in_review",
+    });
     const holdId = await privacy.addHold(principal, subjectId, "Pending compliance investigation");
     await assert.rejects(privacy.anonymizeMember(principal, subjectId),
       (error: unknown) => error instanceof PrivacyError && error.code === "LEGAL_HOLD_ACTIVE");
     await privacy.releaseHold(principal, holdId);
     await privacy.anonymizeMember(principal, subjectId);
+    await privacy.processRequest(principal, {
+      requestId: deletionRequestId,
+      ownerMemberId: adminId,
+      status: "completed",
+      evidenceUrl: "https://example.org/proof-of-erasure",
+    });
+    const completed = await privacy.listRequests(principal);
+    assert.equal(completed[0]?.status, "completed");
+    await assert.rejects(
+      privacy.processRequest(principal, {
+        requestId: deletionRequestId,
+        ownerMemberId: adminId,
+        status: "in_review",
+      }),
+      (error: unknown) => error instanceof PrivacyError && error.code === "PRIVACY_REQUEST_FINALIZED",
+    );
     const erased = await pool.query<{ display_name: string; stellar_address: string; deleted_at: Date }>(
       "SELECT display_name,stellar_address,deleted_at FROM members WHERE id = $1", [subjectId]);
     assert.equal(erased.rows[0]?.display_name, "Deleted member");
