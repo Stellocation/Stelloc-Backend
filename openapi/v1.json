@@ -31,7 +31,9 @@
   "paths": {
     "/health": {
       "get": {
-        "tags": ["Status"],
+        "tags": [
+          "Status"
+        ],
         "operationId": "getHealth",
         "summary": "Liveness",
         "security": [],
@@ -111,7 +113,9 @@
     },
     "/ready": {
       "get": {
-        "tags": ["Status"],
+        "tags": [
+          "Status"
+        ],
         "operationId": "getReadiness",
         "summary": "Dependency readiness",
         "security": [],
@@ -191,7 +195,9 @@
     },
     "/policy": {
       "get": {
-        "tags": ["Status"],
+        "tags": [
+          "Status"
+        ],
         "operationId": "getReleasePolicy",
         "summary": "Release policy and network boundary",
         "security": [],
@@ -271,7 +277,9 @@
     },
     "/release": {
       "get": {
-        "tags": ["Status"],
+        "tags": [
+          "Status"
+        ],
         "operationId": "getReleaseDecision",
         "summary": "Mainnet decision evidence",
         "security": [],
@@ -351,7 +359,9 @@
     },
     "/metrics": {
       "get": {
-        "tags": ["Status"],
+        "tags": [
+          "Status"
+        ],
         "operationId": "getMetrics",
         "summary": "Prometheus operational metrics",
         "security": [
@@ -435,7 +445,9 @@
     },
     "/v1/auth/challenge": {
       "post": {
-        "tags": ["Authentication"],
+        "tags": [
+          "Authentication"
+        ],
         "operationId": "createWalletChallenge",
         "summary": "Issue one-time five-minute wallet challenge",
         "security": [],
@@ -525,7 +537,9 @@
     },
     "/v1/auth/sessions": {
       "post": {
-        "tags": ["Authentication"],
+        "tags": [
+          "Authentication"
+        ],
         "operationId": "createWalletSession",
         "summary": "Verify Ed25519 signature and mint fifteen-minute session",
         "security": [],
@@ -615,7 +629,9 @@
     },
     "/v1/auth/logout": {
       "post": {
-        "tags": ["Authentication"],
+        "tags": [
+          "Authentication"
+        ],
         "operationId": "revokeWalletSession",
         "summary": "Revoke the current bearer session",
         "security": [
@@ -693,7 +709,9 @@
     },
     "/v1/organization/members": {
       "post": {
-        "tags": ["Organizations"],
+        "tags": [
+          "Organizations"
+        ],
         "operationId": "createMember",
         "summary": "Add a member in the caller's organization (admin only)",
         "security": [
@@ -793,7 +811,9 @@
     },
     "/v1/organization/roles": {
       "post": {
-        "tags": ["Organizations"],
+        "tags": [
+          "Organizations"
+        ],
         "operationId": "grantMemberRole",
         "summary": "Grant scoped role and write audit record (admin only)",
         "security": [
@@ -814,7 +834,9 @@
                       "const": true
                     }
                   },
-                  "required": ["granted"],
+                  "required": [
+                    "granted"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -895,7 +917,9 @@
     },
     "/v1/organization/approval-authorities": {
       "post": {
-        "tags": ["Organizations"],
+        "tags": [
+          "Organizations"
+        ],
         "operationId": "createApprovalAuthority",
         "summary": "Create allocation-specific approval authority",
         "security": [
@@ -916,7 +940,9 @@
                       "const": true
                     }
                   },
-                  "required": ["created"],
+                  "required": [
+                    "created"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -997,7 +1023,9 @@
     },
     "/v1/organization/approval-authorities/{id}": {
       "delete": {
-        "tags": ["Organizations"],
+        "tags": [
+          "Organizations"
+        ],
         "operationId": "revokeApprovalAuthority",
         "summary": "Revoke approval authority",
         "security": [
@@ -1086,7 +1114,9 @@
     },
     "/v1/payment-approvals/authorize": {
       "post": {
-        "tags": ["Treasury"],
+        "tags": [
+          "Treasury"
+        ],
         "operationId": "authorizePaymentApproval",
         "summary": "Check requester/approver separation and caller identity",
         "security": [
@@ -1107,7 +1137,9 @@
                       "const": true
                     }
                   },
-                  "required": ["authorized"],
+                  "required": [
+                    "authorized"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -1188,7 +1220,9 @@
     },
     "/v1/vault/transactions": {
       "post": {
-        "tags": ["Treasury"],
+        "tags": [
+          "Treasury"
+        ],
         "operationId": "prepareVaultTransaction",
         "summary": "Prepare an unsigned non-custodial Soroban transaction",
         "security": [
@@ -1284,7 +1318,9 @@
     },
     "/v1/vault/transactions/submit": {
       "post": {
-        "tags": ["Treasury"],
+        "tags": [
+          "Treasury"
+        ],
         "operationId": "submitSignedTransaction",
         "summary": "Relay caller-signed XDR with tenant-scoped idempotency",
         "security": [
@@ -1384,7 +1420,9 @@
     },
     "/v1/vault/transactions/{transactionHash}/status": {
       "get": {
-        "tags": ["Treasury"],
+        "tags": [
+          "Treasury"
+        ],
         "operationId": "getTransactionStatus",
         "summary": "Retrieve caller-tenant transaction confirmation state",
         "security": [
@@ -1480,7 +1518,9 @@
     },
     "/v1/audit/index": {
       "post": {
-        "tags": ["Audit"],
+        "tags": [
+          "Audit"
+        ],
         "operationId": "indexVaultAudit",
         "summary": "Index events for the caller-owned vault (admin/auditor)",
         "security": [
@@ -1504,7 +1544,10 @@
                       "type": "string"
                     }
                   },
-                  "required": ["indexed", "cursor"],
+                  "required": [
+                    "indexed",
+                    "cursor"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -1575,7 +1618,9 @@
     },
     "/v1/audit/allocations/{allocationId}": {
       "get": {
-        "tags": ["Audit"],
+        "tags": [
+          "Audit"
+        ],
         "operationId": "getAllocationAudit",
         "summary": "Tenant-authorized allocation ledger events",
         "security": [
@@ -1671,7 +1716,9 @@
     },
     "/v1/audit/payments/{paymentId}": {
       "get": {
-        "tags": ["Audit"],
+        "tags": [
+          "Audit"
+        ],
         "operationId": "getPaymentAudit",
         "summary": "Tenant-authorized payment ledger events",
         "security": [
@@ -1764,6 +1811,373 @@
           }
         ]
       }
+    },
+    "/v1/privacy/requests": {
+      "post": {
+        "tags": [
+          "Privacy"
+        ],
+        "operationId": "createPrivacyRequest",
+        "summary": "create Privacy Request",
+        "security": [
+          {
+            "BearerAuth": [],
+            "OrganizationId": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Request conflict"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Privacy"
+        ],
+        "operationId": "listPrivacyRequests",
+        "summary": "list Privacy Requests",
+        "security": [
+          {
+            "BearerAuth": [],
+            "OrganizationId": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Request conflict"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/v1/privacy/requests/{requestId}": {
+      "patch": {
+        "tags": [
+          "Privacy"
+        ],
+        "operationId": "updatePrivacyRequest",
+        "summary": "update Privacy Request",
+        "security": [
+          {
+            "BearerAuth": [],
+            "OrganizationId": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Request conflict"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/v1/privacy/export": {
+      "get": {
+        "tags": [
+          "Privacy"
+        ],
+        "operationId": "exportOrganizationPrivacy",
+        "summary": "export Organization Privacy",
+        "security": [
+          {
+            "BearerAuth": [],
+            "OrganizationId": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Request conflict"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/v1/privacy/members/{memberId}/anonymize": {
+      "post": {
+        "tags": [
+          "Privacy"
+        ],
+        "operationId": "anonymizeOrganizationMember",
+        "summary": "anonymize Organization Member",
+        "security": [
+          {
+            "BearerAuth": [],
+            "OrganizationId": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Request conflict"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/v1/privacy/legal-holds": {
+      "post": {
+        "tags": [
+          "Privacy"
+        ],
+        "operationId": "createLegalHold",
+        "summary": "create Legal Hold",
+        "security": [
+          {
+            "BearerAuth": [],
+            "OrganizationId": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Request conflict"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/v1/privacy/legal-holds/{holdId}/release": {
+      "post": {
+        "tags": [
+          "Privacy"
+        ],
+        "operationId": "releaseLegalHold",
+        "summary": "release Legal Hold",
+        "security": [
+          {
+            "BearerAuth": [],
+            "OrganizationId": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Request conflict"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/v1/privacy/retention/run": {
+      "post": {
+        "tags": [
+          "Privacy"
+        ],
+        "operationId": "runPrivacyRetention",
+        "summary": "run Privacy Retention",
+        "security": [
+          {
+            "BearerAuth": [],
+            "OrganizationId": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Request conflict"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/v1/compliance/accept": {
+      "post": {
+        "tags": [
+          "Compliance"
+        ],
+        "operationId": "acceptComplianceDisclosures",
+        "summary": "accept Compliance Disclosures",
+        "security": [
+          {
+            "BearerAuth": [],
+            "OrganizationId": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Request conflict"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1813,11 +2227,17 @@
                 "type": "string"
               }
             },
-            "required": ["code", "message", "requestId"],
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ],
             "additionalProperties": false
           }
         },
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "additionalProperties": false
       },
       "Health": {
@@ -1833,27 +2253,40 @@
             "type": "string"
           }
         },
-        "required": ["status", "service", "environment"],
+        "required": [
+          "status",
+          "service",
+          "environment"
+        ],
         "additionalProperties": false
       },
       "Readiness": {
         "type": "object",
         "properties": {
           "status": {
-            "enum": ["ready", "not_ready"]
+            "enum": [
+              "ready",
+              "not_ready"
+            ]
           },
           "service": {
             "const": "stelloc-backend"
           }
         },
-        "required": ["status", "service"],
+        "required": [
+          "status",
+          "service"
+        ],
         "additionalProperties": false
       },
       "Policy": {
         "type": "object",
         "properties": {
           "networkMode": {
-            "enum": ["testnet", "mainnet"]
+            "enum": [
+              "testnet",
+              "mainnet"
+            ]
           },
           "mainnetEnabled": {
             "type": "boolean"
@@ -1865,7 +2298,12 @@
             "type": "string"
           }
         },
-        "required": ["networkMode", "mainnetEnabled", "status", "custodyModel"],
+        "required": [
+          "networkMode",
+          "mainnetEnabled",
+          "status",
+          "custodyModel"
+        ],
         "additionalProperties": true
       },
       "Release": {
@@ -1876,7 +2314,10 @@
             "type": "string"
           },
           "releaseId": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "approved": {
             "type": "boolean"
@@ -1895,7 +2336,10 @@
             "format": "uuid"
           }
         },
-        "required": ["organizationId", "memberId"],
+        "required": [
+          "organizationId",
+          "memberId"
+        ],
         "additionalProperties": false
       },
       "ChallengeResponse": {
@@ -1913,7 +2357,11 @@
             "format": "date-time"
           }
         },
-        "required": ["challengeId", "message", "expiresAt"],
+        "required": [
+          "challengeId",
+          "message",
+          "expiresAt"
+        ],
         "additionalProperties": false
       },
       "SessionRequest": {
@@ -1928,7 +2376,10 @@
             "contentEncoding": "base64"
           }
         },
-        "required": ["challengeId", "signature"],
+        "required": [
+          "challengeId",
+          "signature"
+        ],
         "additionalProperties": false
       },
       "SessionResponse": {
@@ -1979,7 +2430,11 @@
             "maxLength": 160
           }
         },
-        "required": ["id", "stellarAddress", "displayName"],
+        "required": [
+          "id",
+          "stellarAddress",
+          "displayName"
+        ],
         "additionalProperties": false
       },
       "RoleRequest": {
@@ -2000,7 +2455,10 @@
             ]
           }
         },
-        "required": ["memberId", "role"],
+        "required": [
+          "memberId",
+          "role"
+        ],
         "additionalProperties": false
       },
       "AuthorityRequest": {
@@ -2018,7 +2476,11 @@
             "pattern": "^[0-9]+$"
           }
         },
-        "required": ["memberId", "vaultContractId", "allocationId"],
+        "required": [
+          "memberId",
+          "vaultContractId",
+          "allocationId"
+        ],
         "additionalProperties": false
       },
       "PaymentAuthorizationRequest": {
@@ -2062,7 +2524,9 @@
             "maxLength": 100000
           }
         },
-        "required": ["signedTransactionXdr"],
+        "required": [
+          "signedTransactionXdr"
+        ],
         "additionalProperties": false
       },
       "TransactionStatus": {
@@ -2080,7 +2544,11 @@
             "type": "string"
           },
           "confirmationState": {
-            "enum": ["pending", "success", "failed"]
+            "enum": [
+              "pending",
+              "success",
+              "failed"
+            ]
           }
         },
         "required": [
@@ -2102,7 +2570,9 @@
             }
           }
         },
-        "required": ["events"],
+        "required": [
+          "events"
+        ],
         "additionalProperties": false
       },
       "VaultTransactionRequest": {
@@ -2246,7 +2716,11 @@
                 "pattern": "^[0-9]+$"
               }
             },
-            "required": ["action", "sourceAccount", "paymentId"],
+            "required": [
+              "action",
+              "sourceAccount",
+              "paymentId"
+            ],
             "additionalProperties": false
           },
           {
@@ -2264,7 +2738,11 @@
                 "pattern": "^[0-9]+$"
               }
             },
-            "required": ["action", "sourceAccount", "paymentId"],
+            "required": [
+              "action",
+              "sourceAccount",
+              "paymentId"
+            ],
             "additionalProperties": false
           }
         ],

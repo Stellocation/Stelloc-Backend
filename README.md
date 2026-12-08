@@ -278,3 +278,7 @@ Contributions are welcome. Choose an issue in this repository, discuss scope wit
 See [LICENSE](LICENSE) for the repository's Apache 2.0 license.
 
 Maintained by [Stellocation](https://github.com/Stellocation).
+
+## Assurance, privacy and compliance
+
+See [Privacy and compliance operating guide](docs/compliance-and-privacy.md) for legal eligibility, user disclosures, organization-scoped export, data-subject requests, legal holds, and retention. `npm run check` enforces unit coverage; `npm run test:integration` uses an isolated PostgreSQL test database; `npm run test:testnet` independently verifies real confirmed Testnet transaction hashes. These controls do not replace external Mainnet legal signoff.

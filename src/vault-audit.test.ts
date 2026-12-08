@@ -58,3 +58,15 @@ test("indexes a page idempotently and resumes from its cursor", async () => {
     amount: "100",
   });
 });
+
+test("RPC event retrieval failure cannot advance the persisted audit cursor", async () => {
+  const store = new InMemoryVaultAuditStore();
+  const source: VaultEventSource = {
+    getEvents: async () => {
+      throw new Error("Indexing RPC is temporarily unavailable");
+    },
+  };
+  const indexer = new VaultAuditIndexer(config, store, source);
+  await assert.rejects(indexer.sync(), /temporarily unavailable/);
+  assert.equal(await store.getCursor(config.STELLOC_VAULT_CONTRACT_ID), undefined);
+});
