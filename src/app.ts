@@ -6,6 +6,7 @@ import Fastify, {
 } from "fastify";
 import { z } from "zod";
 import { AccessControl, AccessControlError } from "./access-control.js";
+import { ComplianceError, ComplianceService } from "./compliance.js";
 import { OrganizationAdministrationService } from "./organization-administration.js";
 import { OrganizationError, memberRoles } from "./organizations.js";
 
@@ -120,6 +121,7 @@ export interface AppDependencies {
   organizationAdministration?: OrganizationAdministrationService;
   readiness?: () => Promise<void>;
   operationalMonitor?: OperationalMonitor;
+  compliance?: ComplianceService;
 }
 
 export function buildApp(
@@ -233,6 +235,34 @@ export function buildApp(
                 requestId: request.id,
               },
             });
+        throw error;
+      }
+    });
+
+  // All financial operations fail closed unless current legal eligibility and
+  // disclosures have been verified against durable tenant-scoped evidence.
+  if (dependencies.compliance)
+    app.addHook("preHandler", async (request, reply) => {
+      const restricted = request.method === "POST" && [
+        "/v1/vault/transactions",
+        "/v1/vault/transactions/submit",
+        "/v1/payment-approvals/authorize",
+      ].includes(request.url.split("?")[0]!);
+      if (!restricted) return;
+      if (!accessControl) return reply.status(503).send({
+        error: { code: "AUTHENTICATION_UNAVAILABLE", message: "Compliance authentication is not configured", requestId: request.id },
+      });
+      try {
+        const principal = accessControl.authenticate(
+          request.headers.authorization,
+          request.headers["x-stelloc-organization-id"] as string | undefined,
+        );
+        await dependencies.compliance!.requireAllowed(principal);
+      } catch (error) {
+        if (error instanceof ComplianceError || error instanceof AccessControlError)
+          return reply.status(error instanceof ComplianceError ? error.statusCode : 403).send({
+            error: { code: error.code, message: error.message, requestId: request.id },
+          });
         throw error;
       }
     });

@@ -7,6 +7,7 @@ import {
   type MainnetRelease,
 } from "./mainnet-release.js";
 import { parseReleasePolicy, ReleasePolicyError } from "./release-policy.js";
+import { parseLegalEligibility } from "./compliance.js";
 
 export const STELLAR_MAINNET_PASSPHRASE =
   "Public Global Stellar Network ; September 2015";
@@ -35,6 +36,9 @@ const environmentSchema = z.object({
   STELLOC_METRICS_TOKEN: z.string().min(32).optional(),
   STELLOC_ALERT_WEBHOOK_URL: z.string().url().optional(),
   STELLOC_RELEASE_POLICY_JSON: z.string().min(2).optional(),
+  STELLOC_COMPLIANCE_ELIGIBILITY_JSON: z.string().min(2).optional(),
+  STELLOC_ACCOUNT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).optional(),
+  STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS: z.coerce.number().int().min(365).max(36500).optional(),
   STELLOC_MAINNET_RELEASE_JSON: z.string().min(2).optional(),
   STELLOC_BACKEND_REVISION: z
     .string()
@@ -85,6 +89,16 @@ export function readConfig(
           );
         throw error;
       }
+    if (parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON) {
+      try {
+        parseLegalEligibility(parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON);
+      } catch (error) {
+        throw new ConfigurationError([
+          "STELLOC_COMPLIANCE_ELIGIBILITY_JSON: invalid signed-off eligibility records",
+          error instanceof Error ? error.message : "unknown error",
+        ]);
+      }
+    }
     if (parsed.data.NODE_ENV === "production" && !parsed.data.DATABASE_URL) {
       throw new ConfigurationError([
         "DATABASE_URL: is required in production for durable audit and authorization records",

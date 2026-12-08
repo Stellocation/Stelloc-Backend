@@ -4,6 +4,10 @@ import { Pool } from "pg";
 
 import { ApprovalAuthorizationService } from "./approval-authorization.js";
 import { AccessControl } from "./access-control.js";
+import { ComplianceService } from "./compliance.js";
+import { registerComplianceRoutes } from "./compliance-routes.js";
+import { PrivacyService } from "./privacy.js";
+import { registerPrivacyRoutes } from "./privacy-routes.js";
 import { buildApp } from "./app.js";
 import { ConfigurationError, readConfig } from "./config.js";
 import {
@@ -42,6 +46,20 @@ async function start(): Promise<void> {
     const organizations = databasePool
       ? new PostgresOrganizationRepository(databasePool)
       : new OrganizationRepository();
+    const accessControl = config.STELLOC_ACCESS_TOKENS
+      ? new AccessControl(config)
+      : undefined;
+    const compliance = databasePool
+      ? new ComplianceService(databasePool, organizations, config)
+      : undefined;
+    const privacy = databasePool
+      ? new PrivacyService(
+          databasePool,
+          organizations,
+          config.STELLOC_ACCOUNT_RETENTION_DAYS ?? 365,
+          config.STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS ?? 2555,
+        )
+      : undefined;
     const operationalMonitor = new OperationalMonitor({
       alertSink: config.STELLOC_ALERT_WEBHOOK_URL
         ? createWebhookAlertSink(config.STELLOC_ALERT_WEBHOOK_URL)
@@ -54,9 +72,8 @@ async function start(): Promise<void> {
             await databasePool.query("SELECT 1");
           }
         : undefined,
-      accessControl: config.STELLOC_ACCESS_TOKENS
-        ? new AccessControl(config)
-        : undefined,
+      accessControl,
+      compliance,
       approvalAuthorization: new ApprovalAuthorizationService(organizations),
       organizationAdministration: new OrganizationAdministrationService(
         organizations,
@@ -69,6 +86,10 @@ async function start(): Promise<void> {
       vaultAuditIndexer: new VaultAuditIndexer(config, auditStore),
       vaultAuditStore: auditStore,
     });
+    if (accessControl && privacy)
+      registerPrivacyRoutes(app, accessControl, privacy);
+    if (accessControl && compliance)
+      registerComplianceRoutes(app, accessControl, compliance);
     if (databasePool) app.addHook("onClose", () => databasePool.end());
     await app.listen({ host: config.HOST, port: config.PORT });
   } catch (error) {

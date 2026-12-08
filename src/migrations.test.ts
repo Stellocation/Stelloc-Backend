@@ -9,5 +9,6 @@ test("discovers the complete ordered production migration set", async () => {
     "002_vault_audit_events.sql",
     "003_wallet_transaction_submissions.sql",
     "004_organization_administration_audit.sql",
+    "005_privacy_and_compliance.sql",
   ]);
 });
