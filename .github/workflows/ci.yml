@@ -16,24 +16,30 @@ jobs:
           zricethezav/gitleaks:v8.18.4 detect --source=/repo --no-git
           --redact --exit-code 1
 
-  format-fix-artifact:
-    name: Generate Prettier formatting patch
+  formatter-sync:
+    name: Apply Prettier output to contribution branch
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run format
-      - name: Capture formatted source tree
-        run: tar -czf /tmp/formatted-source.tar.gz --exclude=node_modules --exclude=.git . && mv /tmp/formatted-source.tar.gz formatted-source.tar.gz
-      - uses: actions/upload-artifact@v4
-        with:
-          name: formatted-source-tree
-          path: formatted-source.tar.gz
-          retention-days: 1
+      - name: Commit normalized files
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "stelloc-format-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add --all
+            git commit -m "style: normalize privacy and compliance sources with Prettier"
+            git push origin "HEAD:refs/heads/feat/issues-51-55-assurance-privacy-compliance"
+          fi
 
   format:
     name: Format (${{ matrix.os }})
