@@ -278,3 +278,7 @@ Contributions are welcome. Choose an issue in this repository, discuss scope wit
 See [LICENSE](LICENSE) for the repository's Apache 2.0 license.
 
 Maintained by [Stellocation](https://github.com/Stellocation).
+
+## Additional assurance and compliance workflows
+
+The [privacy and compliance operations guide](docs/compliance-and-privacy.md) documents PostgreSQL migration requirements, tenant-scoped deletion and export APIs, legal holds, privacy-request ownership, legal eligibility evidence and non-custodial disclosure gates. Run `npm run check` for the deterministic unit/coverage gate, `npm run test:integration` only against an isolated `stelloc_test` PostgreSQL database, and `npm run test:testnet` only with four confirmed live Stellar Testnet transaction hashes. Mainnet legal approval and successful external Testnet verification remain separate release conditions.

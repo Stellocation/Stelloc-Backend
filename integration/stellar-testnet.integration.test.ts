@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { rpc, scValToNative } from "@stellar/stellar-sdk";
 
@@ -12,17 +13,17 @@ const names = [
   ["PaymentExecuted", "STELLOC_TESTNET_PAYMENT_EXECUTION_TX_HASH"],
 ] as const;
 
-test("verify live Testnet contract allocation and payment events", async (t) => {
+test("verify live Testnet contract allocation and payment events", async () => {
   const url = process.env.STELLAR_RPC_URL;
   const contractId = process.env.STELLOC_VAULT_CONTRACT_ID;
   const hashes = names.map(([, key]) => process.env[key]);
   if (!url || !contractId || hashes.some((hash) => !hash)) {
-    t.skip("Real Testnet RPC, contract ID and all four confirmed transaction hashes are required");
-    return;
+    throw new Error("Real Testnet RPC, contract ID and all four confirmed transaction hashes are required; skipped evidence is not a passing test");
   }
   if (!url.includes("testnet"))
     throw new Error("Live evidence must use a Testnet RPC endpoint");
   const server = new rpc.Server(url);
+  const verified: Array<{ action: string; hash: string; ledger: number; eventId: string | undefined }> = [];
   for (let i = 0; i < names.length; i += 1) {
     const [expectedEvent] = names[i]!;
     const result = await server.getTransaction(hashes[i]!);
@@ -34,7 +35,7 @@ test("verify live Testnet contract allocation and payment events", async (t) => 
       filters: [{ type: "contract", contractIds: [contractId!] }],
       pagination: { limit: 100 },
     });
-    const matched = events.events.some((event) => {
+    const matched = events.events.find((event) => {
       const item = event as unknown as {
         txHash?: string; contractId?: string;
         topic?: unknown[]; topics?: unknown[];
@@ -48,5 +49,14 @@ test("verify live Testnet contract allocation and payment events", async (t) => 
         topicName === expectedEvent;
     });
     assert.ok(matched, expectedEvent + " event missing for transaction " + hashes[i]);
+    verified.push({
+      action: expectedEvent,
+      hash: hashes[i]!,
+      ledger: ledger!,
+      eventId: (matched as unknown as { id?: string }).id,
+    });
   }
+  await mkdir("integration/artifacts", { recursive: true });
+  await writeFile("integration/artifacts/stellar-testnet-evidence.json",
+    JSON.stringify({ verifiedAt: new Date().toISOString(), contractId, verified }, null, 2));
 });
