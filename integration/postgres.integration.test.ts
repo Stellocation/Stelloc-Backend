@@ -125,6 +125,7 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
     const privacy = new PrivacyService(pool, organizations, 30, 2555);
     const exportBefore = await privacy.exportOrganization(principal);
     assert.equal(exportBefore.members.length, 2);
+    assert.equal((await pool.query("SELECT 1 FROM privacy_operations WHERE operation = 'export'")).rowCount, 1);
     assert.ok(exportBefore.members.every((member: { organization_id: string }) =>
       member.organization_id === organizationId));
     assert.deepEqual(exportBefore.excluded,

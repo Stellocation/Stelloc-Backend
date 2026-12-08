@@ -71,7 +71,9 @@ export class ComplianceService {
     privacyAccepted: boolean;
     nonCustodialAccepted: boolean;
   }): Promise<void> {
-    if (!await this.organizations.hasRole(principal.memberId, "organization_admin")) {
+    const member = await this.organizations.getMember(principal.memberId);
+    if (!member || member.organizationId !== principal.organizationId ||
+        !await this.organizations.hasRole(principal.memberId, "organization_admin")) {
       throw new ComplianceError("ORGANIZATION_ADMIN_REQUIRED", "Only an organization administrator can accept disclosures");
     }
     if (!accepted.termsAccepted || !accepted.privacyAccepted || !accepted.nonCustodialAccepted) {
@@ -107,6 +109,10 @@ export class ComplianceService {
   }
 
   public async requireAllowed(principal: AuthenticatedPrincipal): Promise<void> {
+    const member = await this.organizations.getMember(principal.memberId);
+    if (!member || member.organizationId !== principal.organizationId)
+      throw new ComplianceError("MEMBER_ORGANIZATION_MISMATCH",
+        "Authenticated principal is not a member of the requested organization");
     const eligibility = this.eligibilityFor(principal.organizationId);
     const record = await this.pool.query<{ policy_sha256: string }>(
       "SELECT policy_sha256 FROM organization_compliance_attestations WHERE organization_id = $1 AND jurisdiction = $2 AND organization_type = $3 AND terms_version = $4 AND privacy_version = $5 AND disclosure_version = $6 AND legal_evidence_url = $7",

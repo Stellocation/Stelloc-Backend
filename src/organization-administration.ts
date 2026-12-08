@@ -83,7 +83,9 @@ export class OrganizationAdministrationService {
     );
   }
   private async requireAdmin(principal: AuthenticatedPrincipal) {
-    if (!(await this.store.hasRole(principal.memberId, "organization_admin")))
+    const member = await this.store.getMember(principal.memberId);
+    if (!member || member.organizationId !== principal.organizationId ||
+        !(await this.store.hasRole(principal.memberId, "organization_admin")))
       throw new OrganizationError(
         "ORGANIZATION_ADMIN_REQUIRED",
         "Only organization administrators can manage this organization",

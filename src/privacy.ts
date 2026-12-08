@@ -19,7 +19,9 @@ export class PrivacyService {
   ) {}
 
   private async requireAdmin(principal: AuthenticatedPrincipal): Promise<void> {
-    if (!await this.organizations.hasRole(principal.memberId, "organization_admin")) {
+    const member = await this.organizations.getMember(principal.memberId);
+    if (!member || member.organizationId !== principal.organizationId ||
+        !await this.organizations.hasRole(principal.memberId, "organization_admin")) {
       throw new PrivacyError("ORGANIZATION_ADMIN_REQUIRED", "Organization administrator role required");
     }
   }
@@ -42,7 +44,7 @@ export class PrivacyService {
     await this.requireAdmin(principal);
     const client = await this.pool.connect();
     try {
-      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
       const organization = await client.query(
         "SELECT id,name,created_at FROM organizations WHERE id = $1", [principal.organizationId]);
       const members = await client.query(
@@ -57,6 +59,9 @@ export class PrivacyService {
       const administrationEvents = await client.query(
         "SELECT id,actor_member_id,event_type,target_member_id,target_authority_id,payload,created_at FROM organization_administration_events WHERE organization_id = $1 ORDER BY created_at,id",
         [principal.organizationId]);
+      await this.log(client, principal, "export", null, {
+        sections: ["organization", "members", "roles", "authorities", "administrationEvents"],
+      });
       await client.query("COMMIT");
       // Vault events and transaction submissions have no organization foreign key.
       // Never export these globally until tenant ownership can be proved.

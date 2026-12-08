@@ -50,6 +50,15 @@ test("rejects malformed and duplicate legal eligibility evidence", () => {
   assert.throws(() => parseLegalEligibility(JSON.stringify([evidence, evidence])));
 });
 
+test("a role in one organization cannot authorize privacy work for a different tenant", async () => {
+  const db = { connect: async () => { throw new Error("should not connect"); } } as unknown as Pool;
+  const privacy = new PrivacyService(db, orgs);
+  await assert.rejects(
+    privacy.exportOrganization({ organizationId: randomUUID(), memberId: actor }),
+    (error: unknown) => error instanceof PrivacyError && error.code === "ORGANIZATION_ADMIN_REQUIRED",
+  );
+});
+
 test("compliance denies payment if legal eligibility is missing or policy is unapproved", async () => {
   const db = { query: async () => ({ rows: [] }) } as unknown as Pool;
   const withoutApproval = new ComplianceService(db, orgs, config);
