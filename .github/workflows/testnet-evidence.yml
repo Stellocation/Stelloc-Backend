@@ -3,7 +3,7 @@ name: Real Testnet lifecycle evidence
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
     paths:
       - "integration/stellar-testnet.integration.test.ts"
       - ".github/workflows/testnet-evidence.yml"
