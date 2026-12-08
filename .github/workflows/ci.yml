@@ -28,7 +28,7 @@ jobs:
       - run: npm ci
       - run: npm run format
       - name: Capture formatted source tree
-        run: tar -czf formatted-source.tar.gz --exclude=node_modules --exclude=.git --exclude=formatted-source.tar.gz .
+        run: tar -czf /tmp/formatted-source.tar.gz --exclude=node_modules --exclude=.git . && mv /tmp/formatted-source.tar.gz formatted-source.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: formatted-source-tree
