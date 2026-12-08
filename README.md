@@ -1,324 +1,153 @@
 # Stelloc Backend
 
-**The application API, transaction orchestration and audit indexing layer for purpose-bound treasuries on Stellar.**
+[![CI](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/ci.yml/badge.svg)](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/ci.yml)
+[![Supply-chain assurance](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/supply-chain.yml/badge.svg)](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/supply-chain.yml)
+[![Public Testnet deployment](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/public-deployment.yml/badge.svg)](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/public-deployment.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Stellar](https://img.shields.io/badge/Stellar-Testnet-7B61FF)](https://developers.stellar.org/)
 
-Stelloc Backend connects organisational workflows to the Soroban vault without becoming a custodian of treasury keys or the authority over token balances. It provides the application services needed to manage members, scope approval authority, prepare transactions, track submissions and retrieve indexed contract events.
+**The non-custodial API, transaction orchestration, and audit-indexing layer for purpose-bound treasuries on Stellar.**
 
-## What the backend solves
+Stelloc helps organisations keep money attached to its approved purpose. An NGO can separate an education grant from a healthcare grant; a public body can allocate funds by programme; and a business can enforce departmental budgets. The Soroban vault is the final financial authority. This backend adds the organisational records, wallet authentication, unsigned transaction preparation, submission tracking, event indexing, reconciliation, and operational controls needed to use that vault safely.
 
-A smart contract can enforce spending policy, but an organisational application also needs member records, transaction preparation, retry handling and searchable audit histories. Combining those responsibilities inside a contract would unnecessarily put application metadata on-chain. Stelloc separates those concerns: PostgreSQL stores application records, Stellar RPC supplies transaction and event data, and Soroban independently decides whether a payment is valid.
+- Frontend: [stelloc-frontend.vercel.app](https://stelloc-frontend.vercel.app)
+- Testnet API: [stelloc-backend-production.up.railway.app](https://stelloc-backend-production.up.railway.app/health)
+- API contract: [openapi/v1.json](openapi/v1.json)
+- Contract deployment evidence: [Stelloc-Contracts Testnet record](https://github.com/Stellocation/Stelloc-Contracts/blob/main/docs/deployments/testnet.md)
+- Current release: [v0.1.0](https://github.com/Stellocation/Stelloc-Backend/releases/tag/v0.1.0)
 
-## Service capabilities
+## What is implemented
 
-| Service                     | Responsibility                                                                    |
-| --------------------------- | --------------------------------------------------------------------------------- |
-| Organisation administration | Member records, roles and allocation-specific approval authority.                 |
-| Approval guard              | Reject self-approval and unauthorised application-level requests.                 |
-| Transaction preparation     | Validate supported actions and simulate unsigned Soroban XDR.                     |
-| Submission relay            | Accept signed envelopes, track hashes and handle idempotent retries.              |
-| Audit index                 | Persist cursor-paginated contract events and expose allocation/payment histories. |
-| Operations                  | Health, metrics, migration management and documented backup procedures.           |
+| Area         | Capability                                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Identity     | Wallet challenge-response login, short-lived revocable sessions, one-use organisation connection codes                  |
+| Tenancy      | Organisation-scoped membership, five roles, allocation-specific approval authority, self-approval prevention            |
+| Transactions | Strict action schemas, Soroban simulation, unsigned XDR preparation, wallet-signed relay, durable idempotency           |
+| Audit        | Cursor-safe event indexing, allocation/payment history, append-only hash-chained application audit records              |
+| Reliability  | RPC timeouts, circuit breakers, network-checked fallbacks, durable jobs, recovery by transaction hash                   |
+| Operations   | PostgreSQL migrations, health/readiness, protected metrics, tracing, alerts, backups, restore rehearsal, reconciliation |
+| Safety       | Explicit Testnet/Mainnet mode, fail-closed Mainnet release record, secret scanning, SBOM and dependency audit           |
 
-## Why this matters to Stellar
+The backend never accepts a seed phrase or treasury private key and never signs a treasury transaction. Wallets sign the exact XDR they reviewed. Off-chain roles cannot bypass the Soroban contract's owner, approver, recipient, limit, expiry, or balance rules.
 
-This repository demonstrates how conventional TypeScript services can integrate Stellar RPC while retaining wallet-controlled signing and contract-enforced financial rules. Its transaction and event-indexing patterns are relevant to other Stellar applications that need reliable off-chain workflows without surrendering on-chain authority.
+## Architecture
 
-## Transaction and audit workflow
+```mermaid
+flowchart LR
+    U[Organisation member] --> F[Stelloc Frontend]
+    F -->|wallet challenge and API requests| A[Fastify API]
+    F -->|review and sign XDR| W[Stellar wallet]
+    A -->|members, sessions, jobs, audit| P[(PostgreSQL)]
+    A -->|simulate, submit, query events| R[Stellar RPC]
+    W -->|signed transaction| A
+    R --> C[Soroban allocation vault]
+    C -->|policy-enforced events| R
+    A --> O[Metrics, traces and alerts]
 
-1. The client sends a supported action and public inputs to the preparation endpoint.
-2. The backend validates and simulates unsigned Soroban XDR against the configured vault.
-3. A user-controlled wallet signs outside the backend.
-4. The submission endpoint relays signed XDR and records the transaction hash and confirmation state using an idempotency key.
-5. The status endpoint refreshes confirmation from Stellar RPC.
-6. The audit indexer persists cursor-paginated events for allocation and payment history.
+    classDef chain fill:#1f2937,color:#fff,stroke:#b8ff3d;
+    class C,R chain;
+```
 
-## Data ownership
+The API prepares and relays; PostgreSQL preserves application state; Stellar RPC supplies chain state; and the Soroban vault enforces spending policy. See [the architecture and trust-boundary guide](docs/architecture.md) for the complete request and event flows.
 
-| Record                                                     | Authoritative source          |
-| ---------------------------------------------------------- | ----------------------------- |
-| Allocation balance and spending policy                     | Soroban vault                 |
-| Organisation membership and application approval authority | PostgreSQL                    |
-| Transaction confirmation                                   | Stellar RPC                   |
-| Searchable audit history                                   | Indexed contract events       |
-| Submission retry records                                   | Backend submission repository |
+## Allocation lifecycle
 
-Versioned migrations cover organisation roles, audit events and wallet submissions. In-memory development storage is not durable. Production startup verifies migrations are applied.
+1. An authorised member defines an allocation's owner, independent approver, asset, allowed recipients, per-payment limit, and expiry.
+2. The API validates the request and simulates `create_allocation`, returning unsigned XDR.
+3. The member reviews and signs in their own Stellar wallet; the API relays the signed envelope with an idempotency key.
+4. Funding is deposited into the allocation. A requester then prepares a payment for an allowed recipient and within the limit.
+5. A different authorised approver reviews and signs approval. The contract rejects self-approval and invalid policy combinations.
+6. Execution settles the approved payment. The indexer records contract events and reconciliation compares indexed history with on-chain state.
 
-## Security and release boundaries
+Supported contract actions are `create_allocation`, `deposit`, `request_payment`, `approve_payment`, and `execute_payment`.
 
-Managed bearer tokens identify an organisation and member; the access-control service rejects mismatched organisation headers. The approval guard checks roles and allocation-scoped authority, while the contract independently requires the designated approver's authorization. The current frontend wallet helper does not attach production bearer headers; production authentication integration must be verified before release.
+## Release evidence
 
-The source tree includes tests for configuration, routes, approval authorization, migrations, operations, indexing, transaction preparation and submission. A real-wallet Testnet rehearsal, cursor recovery and receipt reconciliation are additional release requirements. The production gate also requires independent contract review, managed secrets, backup/restore evidence, monitoring, incident response and legal/treasury sign-off. See [production readiness](docs/production-readiness.md).
+| Evidence                                                                      | Where to verify                                                                                                              |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Cross-platform build, typecheck, unit tests, formatting, OpenAPI and coverage | [CI workflow](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/ci.yml)                                      |
+| Fresh/upgrade migrations and PostgreSQL integration                           | CI `PostgreSQL fresh and upgrade migrations` job                                                                             |
+| Dependency audit and CycloneDX SBOM                                           | [Supply-chain workflow](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/supply-chain.yml)                  |
+| Disposable staging, migration and Testnet smoke                               | [Isolated staging workflow](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/staging-smoke.yml)             |
+| Backup and clean restore rehearsal                                            | [Operations rehearsal](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/operations-rehearsal.yml)           |
+| Public HTTPS, readiness, CORS, auth boundary and Testnet-only gate            | [Public deployment workflow](https://github.com/Stellocation/Stelloc-Backend/actions/workflows/public-deployment.yml)        |
+| Deployed vault, matching Wasm and `AllocationCreated` event                   | [Public contract deployment record](https://github.com/Stellocation/Stelloc-Contracts/blob/main/docs/deployments/testnet.md) |
+| Funded allocation, deposit, independent approval and settlement               | [v0.1.0 funded Testnet evidence](docs/testnet-release-v0.1.0.md)                                                             |
 
-## Architecture and repositories
+The public verifier fails if the service exposes development mode, readiness is unhealthy, the frontend origin is not allowed, an untrusted origin is reflected, protected routes permit anonymous access, or Mainnet is enabled. Real funded lifecycle evidence is accepted only as confirmed public transaction hashes; skipped or synthetic results cannot pass `npm run test:testnet`.
 
-| Repository                                                             | Responsibility                                                                    |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| [Stelloc-Frontend](https://github.com/Stellocation/Stelloc-Frontend)   | Dashboard, user interaction and wallet signing                                    |
-| [Stelloc-Backend](https://github.com/Stellocation/Stelloc-Backend)     | Organisation metadata, unsigned transaction preparation, relay and event indexing |
-| [Stelloc-Contracts](https://github.com/Stellocation/Stelloc-Contracts) | On-chain allocation policy, balances, approval and settlement                     |
+This release is deliberately Testnet-scoped. Mainnet remains `NO_GO` until the independent security, legal, treasury, operational, and cost approvals in [the production-readiness gate](docs/production-readiness.md) are complete.
 
-The dashboard requests unsigned transaction XDR from the API; the wallet signs it and the API can relay the signed envelope to Stellar RPC. The Soroban vault enforces policy and emits events, which the backend indexes for audit views. Off-chain records do not override on-chain balances or permissions.
+## API overview
 
-## Project status and evidence
+| Method | Route                                 | Purpose                                          |
+| ------ | ------------------------------------- | ------------------------------------------------ |
+| `GET`  | `/health`                             | Process liveness                                 |
+| `GET`  | `/ready`                              | PostgreSQL-backed deployment readiness           |
+| `GET`  | `/policy`                             | Public network and release-policy scope          |
+| `GET`  | `/release`                            | Redacted Mainnet decision                        |
+| `POST` | `/v1/auth/challenge`                  | Create wallet-signing challenge                  |
+| `POST` | `/v1/auth/sessions`                   | Exchange valid signature for short-lived session |
+| `POST` | `/v1/vault/transactions`              | Prepare strict, unsigned Soroban XDR             |
+| `POST` | `/v1/vault/transactions/submit`       | Relay wallet-signed XDR idempotently             |
+| `GET`  | `/v1/vault/transactions/:hash/status` | Refresh transaction confirmation                 |
+| `POST` | `/v1/audit/index`                     | Index the next contract-event page               |
+| `GET`  | `/v1/audit/allocations/:id`           | Allocation event history                         |
+| `GET`  | `/v1/audit/payments/:id`              | Payment event history                            |
 
-Development and evaluation are Testnet-first. The contracts repository records an initial deployment and a subsequent isolated rehearsal on December 6, 2026. The latter verified a zero-balance allocation and matching event without moving tokens. See the [public deployment record](https://github.com/Stellocation/Stelloc-Contracts/blob/main/docs/deployments/testnet.md). Mainnet remains blocked pending independent security review and operational sign-offs; the rehearsal is not evidence of production readiness.
+The versioned, machine-readable contract is [openapi/v1.json](openapi/v1.json). [API versioning and typed-client guidance](docs/api-versioning.md) explains compatibility policy and wallet login.
 
-## API reference at a glance
+## Run locally
 
-| Method | Route                                          | Purpose                       |
-| ------ | ---------------------------------------------- | ----------------------------- |
-| GET    | /health                                        | Service health                |
-| GET    | /policy                                        | Public release-policy scope   |
-| GET    | /release                                       | Public Mainnet decision       |
-| GET    | /metrics                                       | Operational metrics           |
-| POST   | /v1/organization/members                       | Member administration         |
-| POST   | /v1/organization/roles                         | Role administration           |
-| POST   | /v1/organization/approval-authorities          | Allocation approval authority |
-| POST   | /v1/payment-approvals/authorize                | Approval guard                |
-| POST   | /v1/vault/transactions                         | Prepare unsigned XDR          |
-| POST   | /v1/vault/transactions/submit                  | Relay signed XDR              |
-| GET    | /v1/vault/transactions/:transactionHash/status | Refresh submission status     |
-| POST   | /v1/audit/index                                | Index event page              |
-| GET    | /v1/audit/allocations/:allocationId            | Allocation history            |
-| GET    | /v1/audit/payments/:paymentId                  | Payment history               |
-
-See [src/app.ts](src/app.ts) for route schemas and [src/](src/) for service implementations.
-
-## Repository structure and configuration
-
-- `src/`: Fastify API, configuration, access control, transaction services, indexing and tests.
-- `db/migrations/`: versioned PostgreSQL schema.
-- `scripts/`: operational utilities.
-- `docs/`: deployment, security and release procedures.
-
-Clone with `git clone https://github.com/Stellocation/Stelloc-Backend.git` and enter the directory. On Unix use `cp .env.example .env`; on Windows use the copy command below. Configure RPC URL, network passphrase, vault contract ID and optional database URL using [.env.example](.env.example). For a production build use `npm run build` and `npm start` only after satisfying the readiness gate and applying migrations.
-
-## Responsibilities
-
-- Organisation, member, role, and recipient-directory management.
-- Payment request metadata and off-chain evidence references.
-- Reading/indexing allocation and payment events from Stellar RPC.
-- Preparing unsigned Soroban transactions for wallet signing.
-- Relaying signed wallet XDR to Testnet RPC with an idempotency record.
-- Audit views, exports, notifications, and reconciliation status.
-
-## Contract integration boundary
-
-The backend prepares unsigned transactions for a connected wallet to sign. It
-never accepts or holds treasury private keys and never signs. It may relay a
-wallet-signed XDR to Testnet RPC, using a caller-provided idempotency key; this
-does not let it alter the signed transaction or override contract policy.
-
-The first supported contract actions are:
-
-`create_allocation`, `deposit`, `request_payment`, `approve_payment`, and
-`execute_payment`.
-
-See [Stelloc Contracts](https://github.com/Stellocation/Stelloc-Contracts) for
-the canonical rules and data structures.
-
-## Local development
-
-Requires Node.js 22 or newer. The current development environment uses Node 24.
+Requirements: Node.js 22 or newer and PostgreSQL 16 for persistence-backed tests.
 
 ```sh
-copy .env.example .env
-npm install
+git clone https://github.com/Stellocation/Stelloc-Backend.git
+cd Stelloc-Backend
+cp .env.example .env
+npm ci
+npm run migrate
 npm run dev
 ```
 
-On PowerShell installations where `npm.ps1` is blocked by execution policy,
-run the same commands as `npm.cmd install` and `npm.cmd run dev`.
+On Windows PowerShell, use `copy .env.example .env` and `npm.cmd` if the local execution policy blocks `npm.ps1`.
 
-The server validates `.env` at startup. `STELLAR_RPC_URL` and
-`STELLAR_NETWORK_PASSPHRASE` are required; startup fails with a structured
-error if they are missing or invalid. Visit `http://127.0.0.1:3000/health` to
-confirm it is running.
-
-Production also requires `STELLOC_ACCESS_TOKENS`: a managed-secret JSON array
-of `{ "token", "organizationId", "memberId" }` entries. Every `/v1` request
-must send `Authorization: Bearer <token>` and a matching
-`X-Stelloc-Organization-Id`; health remains public. Never place these tokens
-in frontend code or the repository.
-
-Mainnet mode requires an explicit Stellar Mainnet passphrase and a non-Testnet
-RPC endpoint. It fails closed if either is Testnet-configured. Local `.env`
-defaults intentionally remain Testnet-only for safe development. See
-[`docs/production-secrets.md`](docs/production-secrets.md) for the managed
-secret contract, log-redaction policy and rotation procedure.
-
-Network selection is explicit through `STELLOC_NETWORK_MODE`. A production
-Testnet deployment remains Testnet; `NODE_ENV=production` never silently enables
-real funds. Mainnet additionally requires an approved
-`STELLOC_RELEASE_POLICY_JSON` containing jurisdiction, organisation, custody,
-asset, retention, disclosure and accountable sign-off evidence. Startup fails
-closed when it is missing or incomplete. `GET /policy` exposes the safe public
-scope without signatory details, and allocation preparation rejects tokens not
-listed by the policy.
-
-The final `STELLOC_MAINNET_RELEASE_JSON` is a second, independent gate. It binds
-the deployed backend revision, vault contract, WASM and legal-policy hashes,
-frontend origins, nine evidence categories, current cost authorization,
-rollback evidence, escalation references and security/platform/treasury owner
-approvals. `GET /release` exposes a redacted status summary. See the
-[Mainnet release record](docs/mainnet-go-no-go-template.md).
-
-`STELLOC_VAULT_CONTRACT_ID` is also required and defaults in `.env.example` to
-the deployed Testnet vault. `POST /v1/vault/transactions` validates one of the
-five supported actions and returns simulated, unsigned transaction XDR for the
-user's wallet to sign. Request bodies are strict: secret-key fields are
-rejected rather than stored or ignored.
-
-`POST /v1/vault/transactions/submit` accepts only `{ "signedTransactionXdr":
-"..." }` plus a UUID `Idempotency-Key` header. It verifies that the envelope
-has a wallet signature, relays it to the configured RPC, and returns its hash
-with a `pending`, `success`, or `failed` confirmation state. Apply
-[`db/migrations/003_wallet_transaction_submissions.sql`](db/migrations/003_wallet_transaction_submissions.sql)
-in production so retries are durable.
-Use `GET /v1/vault/transactions/:transactionHash/status` to refresh a stored
-submission from Testnet RPC; it accepts a transaction hash only.
-
-## Vault audit index
-
-`POST /v1/audit/index` reads one cursor-paginated page of contract events from
-Stellar RPC. Event IDs are idempotency keys and the next RPC cursor is saved
-with the page, so a persistent store can safely resume after interruption.
-`GET /v1/audit/allocations/:allocationId` and
-`GET /v1/audit/payments/:paymentId` return the matching event histories.
-
-Apply [`db/migrations/002_vault_audit_events.sql`](db/migrations/002_vault_audit_events.sql)
-with the PostgreSQL migration runner before production and set `DATABASE_URL`.
-The production configuration refuses to start without it. Development without
-`DATABASE_URL` uses an in-memory store for fast local testing only.
-
-The same database is used for organisations, member roles and allocation-scoped
-approval authorities from migration `001_organizations_roles.sql`. With
-`DATABASE_URL` configured, approval decisions are read from PostgreSQL and
-therefore survive backend restarts; the in-memory organisation repository is
-development-only.
-
-## Database migrations
-
-Run `npm run migrate` with `DATABASE_URL` set to apply the versioned SQL files
-in `db/migrations`. The runner records each filename in `schema_migrations` and
-is safe to re-run. Production startup verifies every repository migration is
-already applied; deploy migrations before starting a new production instance.
-Use expand/contract changes: deploy compatible schema additions first, deploy
-application code next, and remove old columns only in a later release after a
-backup/restore rehearsal.
+Required Stellar settings are `STELLAR_RPC_URL`, `STELLAR_NETWORK_PASSPHRASE`, and `STELLOC_VAULT_CONTRACT_ID`. Production additionally requires durable PostgreSQL, exact frontend origins, protected metrics, audit signing, and an alert receiver. See [.env.example](.env.example) and [the deployment runbook](docs/deployment.md). Never place database credentials, bearer tokens, signing keys, or wallet secrets in browser code or Git.
 
 ## Quality commands
 
 ```sh
-npm run format:check
-npm run typecheck
-npm test
-npm run build
 npm run check
+npm run test:db
+npm run test:integration
+npm run deployment:verify -- https://api.example.org https://app.example.org
 ```
 
-GitHub Actions runs the combined checks and build for pull requests and pushes
-to `main`.
+`npm run check` runs formatting, typechecking, unit tests, build, OpenAPI verification, and coverage thresholds. The real Testnet evidence reader is separate by design:
 
-## Mainnet status
+```sh
+npm run test:testnet
+```
 
-Mainnet is blocked. See the mandatory
-[production-readiness gate](docs/production-readiness.md) for the operational,
-security, Testnet release, backup, monitoring and incident-response sign-offs
-required before real funds can be supported.
+It requires the deployed vault ID and confirmed transaction hashes described in [the Testnet rehearsal](docs/testnet-release-rehearsal.md).
 
-For the mandatory real-wallet Testnet release journey, use the
-[`testnet rehearsal procedure`](docs/testnet-release-rehearsal.md) and attach
-the completed evidence template to the release ticket. The API never receives
-wallet secret keys; wallets sign their own XDR.
+## Repository map
 
-Production must set `STELLOC_ALLOWED_ORIGINS` to exact comma-separated frontend
-origins. Other browser origins are rejected; protected API calls are also
-limited to 120 requests per client IP each minute by default.
-
-Operational monitoring is available at `/metrics`. Protect it with a random
-`STELLOC_METRICS_TOKEN` and configure `STELLOC_ALERT_WEBHOOK_URL` for redacted
-database and Stellar RPC incident notifications. Encrypted PostgreSQL backup,
-clean-restore commands, the automated monthly rehearsal and evidence template
-are documented in the [operations runbook](docs/operations-runbook.md).
-
-Network selection is explicit through `STELLOC_NETWORK_MODE`. A production
-Testnet deployment remains Testnet; `NODE_ENV=production` never silently enables
-real funds. Mainnet additionally requires an approved
-`STELLOC_RELEASE_POLICY_JSON` containing jurisdiction, organisation, custody,
-asset, retention, disclosure and accountable sign-off evidence. Startup fails
-closed when it is missing or incomplete. `GET /policy` exposes the safe public
-scope without signatory details, and allocation preparation rejects tokens not
-listed by the policy.
-
-## Organisation roles and approval authority
-
-The database schema begins in
-[`db/migrations/001_organizations_roles.sql`](db/migrations/001_organizations_roles.sql).
-It models organisations, members, the five Stelloc roles, and active approval
-authority scoped to one vault contract and allocation. Apply it with your
-PostgreSQL migration runner before connecting the persistence adapter.
-
-The API's `POST /v1/payment-approvals/authorize` guard requires a requester
-role, a distinct approver role, and active allocation-specific authority. It
-rejects self-approval before a wallet-signed Soroban transaction is prepared;
-the deployed vault still independently enforces its own approver rule.
-
-## Technology stack
-
-TypeScript, Node.js, Fastify, PostgreSQL, Zod and Stellar JavaScript SDK.
+- `src/` — API, auth, access control, RPC orchestration, indexing, reconciliation, observability and tests.
+- `db/migrations/` — 15 ordered PostgreSQL migrations; production startup rejects unapplied migrations.
+- `integration/` — PostgreSQL/privacy and real-Testnet evidence tests.
+- `openapi/` — checked-in API v1 contract.
+- `deploy/` — isolated staging containers and reverse-proxy example.
+- `monitoring/` — Prometheus alerts and Grafana dashboard.
+- `scripts/` — deployment, backup, restore, tabletop and reconciliation tools.
+- `docs/` — architecture, security, operations and release evidence.
 
 ## Contributing
 
-Contributions are welcome. Choose an issue in this repository, discuss scope with maintainers, fork the repository and create a focused branch. Run the quality commands above before opening a pull request. Include a summary, test evidence and any integration or configuration impact. Never commit secrets, wallet keys or production credentials. Report suspected vulnerabilities privately to the maintainers rather than publishing exploit details.
+The next-wave backlog contains independent, labelled issues with deliverables, acceptance criteria, and testing expectations. Start with an issue marked [`good first issue`](https://github.com/Stellocation/Stelloc-Backend/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), or browse all [`wave:next`](https://github.com/Stellocation/Stelloc-Backend/issues?q=is%3Aissue+is%3Aopen+label%3A%22wave%3Anext%22) work.
 
-## License
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request and follow [SECURITY.md](SECURITY.md) for vulnerability reports. Every financial-path change needs tests for both successful and rejected behaviour. Never include real credentials, raw signed XDR, personal data, or private wallet material in issues or pull requests.
 
-See [LICENSE](LICENSE) for the repository's Apache 2.0 license.
+## Licence
 
-Maintained by [Stellocation](https://github.com/Stellocation).
-
-## Secure API workflows (issues #36–#40)
-
-The backend implements hashed, time-limited, one-use organisation connection codes,
-per-actor and per-endpoint rate budgets, strict request/response contracts, durable
-tenant-scoped financial idempotency, and a PostgreSQL-backed job queue. Apply
-`db/migrations/008_security_workflows.sql` using `npm run migrate` **before**
-deploying the updated server or worker. See
-[security and job runbook](docs/security-workflows.md) for API examples, failure
-recovery, deployment ordering and boundary conditions.
-
-Run the API with `npm start` and a **separate worker** with `npm run worker`;
-the worker requires `DATABASE_URL`. Queue state survives service restarts,
-and `POST /v1/audit/index` enqueues an audit job in database-backed
-deployments. The backend does not store raw connection codes or wallet keys.
-Financial operations intentionally remain blocked after an uncertain outcome
-until they are reconciled, rather than risking a double submission.
-
-The connection-code redemption response is **not a bearer access token**. It
-verifies possession of a one-use code for an existing member but does not
-automatically create a login session. Production callers still need managed
-organisation-scoped bearer credentials, and Mainnet remains disabled until
-independent release approval.
-
-## Reliability, notifications and immutable evidence
-
-The backend implements bounded, circuit-broken Stellar RPC reads with network-validated
-fallbacks; signed submissions are never blindly retransmitted after ambiguous RPC
-failures. The Soroban indexer checkpoints events and cursors together and supports
-bounded backfill with lag metrics. Durable transaction lifecycle states can be
-recovered by hash after a browser restart.
-
-Notification delivery is opt-in and role-aware, with internal inbox, email/SMS
-adapter webhooks, retry limits and operational metrics. Application audit events are
-append-only and tenant-scoped, with SHA-256 chaining and HMAC-signed export manifests.
-Review the full [reliability and audit operations guide](docs/rpc-indexer-lifecycle-notifications-audit.md)
-before deploying.
-
-These features do **not** override Soroban contract enforcement, and a signed
-application audit manifest is not a substitute for on-chain confirmation.
-
-### Privacy and compliance workflows
-
-The API now supports scoped privacy requests, legal holds, anonymization, retention, and organization-level compliance attestations. See [Privacy and compliance](docs/compliance-and-privacy.md). After deploying upstream migrations 001–012, apply migrations 013–014 before enabling these endpoints. An independently reviewed eligibility manifest and approved release policy are required for financial operations; real Stellar Testnet evidence and legal signoff remain external release requirements.
+[Apache License 2.0](LICENSE) © Stellocation contributors.

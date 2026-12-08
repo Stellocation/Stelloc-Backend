@@ -1,0 +1,42 @@
+name: Real Testnet lifecycle evidence
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "integration/stellar-testnet.integration.test.ts"
+      - ".github/workflows/testnet-evidence.yml"
+      - "docs/testnet-release-v0.1.0.md"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify five confirmed vault transactions and events
+    runs-on: ubuntu-latest
+    environment: testnet
+    env:
+      STELLAR_RPC_URL: https://soroban-testnet.stellar.org
+      STELLOC_VAULT_CONTRACT_ID: CDSVXKRXTOEN7AMWKFNF75DCU2K7T5OUFJM5SOWNDDRHCRI27UHCQOBP
+      STELLOC_TESTNET_ALLOCATION_TX_HASH: 33f3acbd34ae121b3d33fd1e2f1dcbd145a51fff5c23b414430d337521c3ee3e
+      STELLOC_TESTNET_DEPOSIT_TX_HASH: 86a59cabcad3d2e1ea95216216162a3582084a492ef5602461ccd92f38168edd
+      STELLOC_TESTNET_PAYMENT_REQUEST_TX_HASH: 3330a9cb0b727603fa589ba7fde202b9286608be50c4c9d1e3b8624480f10ac8
+      STELLOC_TESTNET_PAYMENT_APPROVAL_TX_HASH: eb8cf9e3e182217c5212fcbf4073b982dcad2bff256b52b090d67b8e6f45da73
+      STELLOC_TESTNET_PAYMENT_EXECUTION_TX_HASH: 7e9e45767619d004859d9c78eb387ca0a2399e165567ce4f588ff35d8be9defa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verify confirmed transactions and contract events
+        run: npm run test:testnet
+      - name: Publish sanitized chain evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: stellar-testnet-evidence-${{ github.sha }}
+          path: integration/artifacts/stellar-testnet-evidence.json
+          retention-days: 90

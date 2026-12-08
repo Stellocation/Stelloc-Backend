@@ -6,20 +6,37 @@ import { rpc, scValToNative } from "@stellar/stellar-sdk";
 // Deliberately no private keys are used or accepted by this evidence reader.
 // It validates transactions previously signed in a controlled Testnet fixture.
 // Without all four real transaction hashes the test is NOT a green substitute.
-const names = [
-  ["AllocationCreated", "STELLOC_TESTNET_ALLOCATION_TX_HASH"],
-  ["PaymentRequested", "STELLOC_TESTNET_PAYMENT_REQUEST_TX_HASH"],
-  ["PaymentApproved", "STELLOC_TESTNET_PAYMENT_APPROVAL_TX_HASH"],
-  ["PaymentExecuted", "STELLOC_TESTNET_PAYMENT_EXECUTION_TX_HASH"],
+const events = [
+  [
+    "AllocationCreated",
+    "allocation_created",
+    "STELLOC_TESTNET_ALLOCATION_TX_HASH",
+  ],
+  ["FundsDeposited", "funds_deposited", "STELLOC_TESTNET_DEPOSIT_TX_HASH"],
+  [
+    "PaymentRequested",
+    "payment_requested",
+    "STELLOC_TESTNET_PAYMENT_REQUEST_TX_HASH",
+  ],
+  [
+    "PaymentApproved",
+    "payment_approved",
+    "STELLOC_TESTNET_PAYMENT_APPROVAL_TX_HASH",
+  ],
+  [
+    "PaymentExecuted",
+    "payment_executed",
+    "STELLOC_TESTNET_PAYMENT_EXECUTION_TX_HASH",
+  ],
 ] as const;
 
 test("verify live Testnet contract allocation and payment events", async () => {
   const url = process.env.STELLAR_RPC_URL;
   const contractId = process.env.STELLOC_VAULT_CONTRACT_ID;
-  const hashes = names.map(([, key]) => process.env[key]);
+  const hashes = events.map(([, , key]) => process.env[key]);
   if (!url || !contractId || hashes.some((hash) => !hash)) {
     throw new Error(
-      "Real Testnet RPC, contract ID and all four confirmed transaction hashes are required; skipped evidence is not a passing test",
+      "Real Testnet RPC, contract ID and all five confirmed transaction hashes are required; skipped evidence is not a passing test",
     );
   }
   if (!url.includes("testnet"))
@@ -31,14 +48,10 @@ test("verify live Testnet contract allocation and payment events", async () => {
     ledger: number;
     eventId: string | undefined;
   }> = [];
-  for (let i = 0; i < names.length; i += 1) {
-    const [expectedEvent] = names[i]!;
+  for (let i = 0; i < events.length; i += 1) {
+    const [action, expectedTopic] = events[i]!;
     const result = await server.getTransaction(hashes[i]!);
-    assert.equal(
-      result.status,
-      "SUCCESS",
-      expectedEvent + " must be confirmed",
-    );
+    assert.equal(result.status, "SUCCESS", action + " must be confirmed");
     const ledger = (result as unknown as { ledger?: number }).ledger;
     assert.ok(
       ledger && ledger > 0,
@@ -68,15 +81,12 @@ test("verify live Testnet contract allocation and payment events", async () => {
       return (
         item.txHash === hashes[i] &&
         item.contractId === contractId &&
-        topicName === expectedEvent
+        topicName === expectedTopic
       );
     });
-    assert.ok(
-      matched,
-      expectedEvent + " event missing for transaction " + hashes[i],
-    );
+    assert.ok(matched, action + " event missing for transaction " + hashes[i]);
     verified.push({
-      action: expectedEvent,
+      action,
       hash: hashes[i]!,
       ledger: ledger!,
       eventId: (matched as unknown as { id?: string }).id,

@@ -1,0 +1,48 @@
+name: Public Testnet deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend_url:
+        description: Public HTTPS backend URL
+        required: true
+        default: https://stelloc-backend-production.up.railway.app
+      frontend_origin:
+        description: Exact production frontend origin
+        required: true
+        default: https://stelloc-frontend.vercel.app
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-testnet-deployment
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify public API, CORS, auth boundary and Testnet gate
+    runs-on: ubuntu-latest
+    environment: testnet
+    env:
+      BACKEND_URL: ${{ inputs.backend_url || 'https://stelloc-backend-production.up.railway.app' }}
+      FRONTEND_ORIGIN: ${{ inputs.frontend_origin || 'https://stelloc-frontend.vercel.app' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verify deployed Testnet service
+        run: npm run deployment:verify -- "$BACKEND_URL" "$FRONTEND_ORIGIN" public-deployment-evidence.json
+      - name: Publish sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-deployment-${{ github.run_id }}
+          path: public-deployment-evidence.json
+          if-no-files-found: ignore
+          retention-days: 30
