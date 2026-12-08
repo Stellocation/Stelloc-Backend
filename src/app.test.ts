@@ -434,6 +434,7 @@ test("rejects a previously issued token after its member has been anonymized", a
   const app = buildApp(secured, {
     accessControl: new AccessControl(secured),
     organizationStore: new OrganizationRepository(),
+    vaultAuditStore: new InMemoryVaultAuditStore(),
   });
   t.after(() => app.close());
   const response = await app.inject({
@@ -445,5 +446,5 @@ test("rejects a previously issued token after its member has been anonymized", a
     },
   });
   assert.equal(response.statusCode, 403);
-  assert.equal(response.json().error.code, "PRINCIPAL_NOT_ACTIVE");
+  assert.equal(response.json().error.code, "TENANT_SCOPE_FORBIDDEN");
 });
