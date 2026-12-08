@@ -28,15 +28,13 @@ export function registerPrivacyRoutes(
   ) => {
     if (error instanceof PrivacyError || error instanceof AccessControlError) {
       const status = error instanceof PrivacyError ? error.statusCode : 401;
-      return reply
-        .status(status)
-        .send({
-          error: {
-            code: error.code,
-            message: error.message,
-            requestId: request.id,
-          },
-        });
+      return reply.status(status).send({
+        error: {
+          code: error.code,
+          message: error.message,
+          requestId: request.id,
+        },
+      });
     }
     throw error;
   };
