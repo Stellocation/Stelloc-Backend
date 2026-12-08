@@ -198,8 +198,12 @@ export class PostgresVaultAuditStore implements VaultAuditStore {
     }
   }
 
-  public async markScannedThrough(contractId: string, ledger: number): Promise<void> {
-    if (!Number.isSafeInteger(ledger) || ledger < 1) throw new Error("Invalid scanned ledger");
+  public async markScannedThrough(
+    contractId: string,
+    ledger: number,
+  ): Promise<void> {
+    if (!Number.isSafeInteger(ledger) || ledger < 1)
+      throw new Error("Invalid scanned ledger");
     await this.pool.query(
       `UPDATE vault_event_cursors SET last_scanned_ledger =
          GREATEST(COALESCE(last_scanned_ledger, 0), $2), updated_at = NOW()
@@ -442,11 +446,14 @@ export class VaultAuditIndexer {
         if (page.events.length < 100 || !page.cursor) {
           // Save a scan watermark only after all indexed events in the final
           // page have been durably committed; a partial page is not evidence.
-          if (page.latestLedger !== undefined &&
-              Number.isSafeInteger(page.latestLedger) &&
-              page.latestLedger >= (lastLedger ?? 0)) {
+          if (
+            page.latestLedger !== undefined &&
+            Number.isSafeInteger(page.latestLedger) &&
+            page.latestLedger >= (lastLedger ?? 0)
+          ) {
             await this.store.markScannedThrough?.(
-              this.config.STELLOC_VAULT_CONTRACT_ID, page.latestLedger,
+              this.config.STELLOC_VAULT_CONTRACT_ID,
+              page.latestLedger,
             );
             this.monitor?.recordIndexerLagSeconds(0);
           }

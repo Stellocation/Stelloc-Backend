@@ -111,11 +111,14 @@ export class VaultReconciler {
     if (!reason) {
       for (const chainId of snapshot.orphanChainIds ?? [])
         findings.push({
-          allocationId: chainId, field: "allocationMissingFromDatabase",
-          expected: "indexed-onchain-allocation", actual: "not-in-database",
+          allocationId: chainId,
+          field: "allocationMissingFromDatabase",
+          expected: "indexed-onchain-allocation",
+          actual: "not-in-database",
         });
       if (snapshot.hasUnlinkedSettledPayments)
-        reason = "Approved or executed payment is missing an on-chain payment ID";
+        reason =
+          "Approved or executed payment is missing an on-chain payment ID";
     }
     if (!reason)
       for (const item of snapshot.allocations) {
@@ -302,12 +305,23 @@ export class PostgresSnapshotStore implements SnapshotStore {
           cursor.rows[0]?.last_indexed_ledger == null
             ? null
             : Number(cursor.rows[0].last_indexed_ledger),
-        orphanChainIds: [...new Set(events.rows
-          .filter(event => event.event_type === "AllocationCreated" &&
-            event.allocation_id !== null && !allocationIds.has(event.allocation_id))
-          .map(event => event.allocation_id!))],
-        hasUnlinkedSettledPayments: payments.rows.some(item =>
-          ["approved", "executed"].includes(item.status) && item.chain_payment_id === null),
+        orphanChainIds: [
+          ...new Set(
+            events.rows
+              .filter(
+                (event) =>
+                  event.event_type === "AllocationCreated" &&
+                  event.allocation_id !== null &&
+                  !allocationIds.has(event.allocation_id),
+              )
+              .map((event) => event.allocation_id!),
+          ),
+        ],
+        hasUnlinkedSettledPayments: payments.rows.some(
+          (item) =>
+            ["approved", "executed"].includes(item.status) &&
+            item.chain_payment_id === null,
+        ),
         allocations: alloc.rows.map((item) => {
           const matchedRules = rules.rows.filter(
             (rule) => rule.allocation_id === item.id,
