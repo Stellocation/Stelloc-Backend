@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { AppConfig } from "./config.js";
 import { OperationalMonitor } from "./operations.js";
-import { InMemoryVaultAuditStore, VaultAuditIndexer, type VaultEventSource } from "./vault-audit.js";
+import {
+  InMemoryVaultAuditStore,
+  VaultAuditIndexer,
+  type VaultEventSource,
+} from "./vault-audit.js";
 
 const config: AppConfig = {
   NODE_ENV: "test",
@@ -12,14 +16,17 @@ const config: AppConfig = {
   STELLOC_NETWORK_MODE: "testnet",
   STELLAR_RPC_URL: "https://soroban-testnet.stellar.org",
   STELLAR_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015",
-  STELLOC_VAULT_CONTRACT_ID: "CDCBXLMB3SEFBLAOVKCFTLXV53A2MAUDD2WQ2SHLLN5WMAY4ARRPBPRF",
+  STELLOC_VAULT_CONTRACT_ID:
+    "CDCBXLMB3SEFBLAOVKCFTLXV53A2MAUDD2WQ2SHLLN5WMAY4ARRPBPRF",
   STELLOC_EVENT_START_LEDGER: 1,
 };
 
 test("backfills multiple pages, deduplicates replays and reports indexer lag", async () => {
   const requests: Array<{ cursor?: string; startLedger?: number }> = [];
   const source: VaultEventSource = {
-    async getLatestLedger() { return 200; },
+    async getLatestLedger() {
+      return 200;
+    },
     async getEvents(request) {
       requests.push(request);
       const first = request.startLedger !== undefined;
@@ -44,24 +51,65 @@ test("backfills multiple pages, deduplicates replays and reports indexer lag", a
   assert.equal(result.cursor, "after-101");
   assert.equal(result.lagLedgers, 158);
   assert.deepEqual(requests, [{ startLedger: 1 }, { cursor: "after-100" }]);
-  assert.equal((await store.listAllocation(config.STELLOC_VAULT_CONTRACT_ID, "9")).length, 101);
+  assert.equal(
+    (await store.listAllocation(config.STELLOC_VAULT_CONTRACT_ID, "9")).length,
+    101,
+  );
   assert.match(monitor.renderPrometheus(), /stelloc_indexer_events_total 101/);
   assert.match(monitor.renderPrometheus(), /stelloc_indexer_lag_ledgers 158/);
   assert.equal((await indexer.sync()).indexed, 1);
-  assert.equal((await store.listAllocation(config.STELLOC_VAULT_CONTRACT_ID, "9")).length, 101);
+  assert.equal(
+    (await store.listAllocation(config.STELLOC_VAULT_CONTRACT_ID, "9")).length,
+    101,
+  );
 });
 
 test("failed page persistence does not advance the cursor", async () => {
   const store = new InMemoryVaultAuditStore();
   const before = await store.getCursor(config.STELLOC_VAULT_CONTRACT_ID);
-  const indexer = new VaultAuditIndexer(config, {
-    getCursor: async () => before,
-    savePage: async () => { throw new Error("storage down"); },
-    listAllocation: store.listAllocation.bind(store),
-    listPayment: store.listPayment.bind(store),
-  }, {
-    getEvents: async () => ({ cursor: "next", events: [] }),
-  });
+  const indexer = new VaultAuditIndexer(
+    config,
+    {
+      getCursor: async () => before,
+      savePage: async () => {
+        throw new Error("storage down");
+      },
+      listAllocation: store.listAllocation.bind(store),
+      listPayment: store.listPayment.bind(store),
+    },
+    {
+      getEvents: async () => ({ cursor: "next", events: [] }),
+    },
+  );
   await assert.rejects(indexer.sync(), /storage down/);
-  assert.equal(await store.getCursor(config.STELLOC_VAULT_CONTRACT_ID), undefined);
+  assert.equal(
+    await store.getCursor(config.STELLOC_VAULT_CONTRACT_ID),
+    undefined,
+  );
+});
+
+test("final complete page records the proven RPC scan watermark only after durable save", async () => {
+  const store = new InMemoryVaultAuditStore();
+  const marked: number[] = [];
+  const indexer = new VaultAuditIndexer(
+    config,
+    {
+      getCursor: store.getCursor.bind(store),
+      savePage: store.savePage.bind(store),
+      markScannedThrough: async (_contract, ledger) => {
+        marked.push(ledger);
+      },
+      listAllocation: store.listAllocation.bind(store),
+      listPayment: store.listPayment.bind(store),
+    },
+    {
+      getEvents: async () => ({
+        cursor: "new-cursor",
+        events: [],
+        latestLedger: 101,
+      }),
+    },
+  );
+  assert.equal((await indexer.sync()).indexed, 0);
+  assert.deepEqual(marked, [101]);
 });

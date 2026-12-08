@@ -131,7 +131,10 @@ test("records ambiguous RPC failures without rebroadcasting the signed envelope"
   let sent = 0;
   const store = new InMemoryWalletTransactionSubmissionStore();
   const service = new WalletTransactionSubmissionService(config, store, {
-    sendTransaction: async () => { sent++; throw new Error("RPC response lost"); },
+    sendTransaction: async () => {
+      sent++;
+      throw new Error("RPC response lost");
+    },
   } as never);
   const xdr = signedXdr();
   const idempotencyKey = "898501dc-6416-4929-8fc5-d51357f16d34";

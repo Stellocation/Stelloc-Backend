@@ -2,7 +2,10 @@ import { scValToNative } from "@stellar/stellar-sdk";
 import { ResilientRpc } from "./resilient-rpc.js";
 import { canonical } from "./immutable-audit.js";
 import type { OperationalMonitor } from "./operations.js";
-import type { NotificationService, NotificationEvent } from "./notifications.js";
+import type {
+  NotificationService,
+  NotificationEvent,
+} from "./notifications.js";
 import type { Pool } from "pg";
 
 import type { AppConfig } from "./config.js";
@@ -10,6 +13,7 @@ import type { AppConfig } from "./config.js";
 const supportedEventTypes = new Set([
   "AllocationCreated",
   "FundsDeposited",
+  "FundsReclaimed",
   "PaymentRequested",
   "PaymentApproved",
   "PaymentExecuted",
@@ -35,13 +39,16 @@ export interface VaultAuditStore {
     cursor: string,
     records: VaultAuditRecord[],
   ): Promise<void>;
+  markScannedThrough?(contractId: string, ledger: number): Promise<void>;
   listAllocation(
     contractId: string,
     allocationId: string,
+    organizationId?: string,
   ): Promise<VaultAuditRecord[]>;
   listPayment(
     contractId: string,
     paymentId: string,
+    organizationId?: string,
   ): Promise<VaultAuditRecord[]>;
 }
 
@@ -61,7 +68,9 @@ export class InMemoryVaultAuditStore implements VaultAuditStore {
     for (const record of records) {
       const existing = this.records.get(record.eventId);
       if (existing && canonical(existing) !== canonical(record))
-        throw new Error("RPC returned conflicting data for an existing event ID");
+        throw new Error(
+          "RPC returned conflicting data for an existing event ID",
+        );
       this.records.set(record.eventId, record);
     }
     this.cursors.set(contractId, cursor);
@@ -135,26 +144,42 @@ export class PostgresVaultAuditStore implements VaultAuditStore {
         );
         if ((inserted.rowCount ?? 0) === 0) {
           const previous = await client.query<{
-            vault_contract_id: string; transaction_hash: string; ledger_sequence: string;
-            event_type: string; allocation_id: string | null; payment_id: string | null;
-            payload: unknown; schema_version: number;
-          }>(`SELECT vault_contract_id, transaction_hash, ledger_sequence::text, event_type,
+            vault_contract_id: string;
+            transaction_hash: string;
+            ledger_sequence: string;
+            event_type: string;
+            allocation_id: string | null;
+            payment_id: string | null;
+            payload: unknown;
+            schema_version: number;
+          }>(
+            `SELECT vault_contract_id, transaction_hash, ledger_sequence::text, event_type,
                    allocation_id::text, payment_id::text, payload, schema_version
-               FROM vault_audit_events WHERE event_id=$1`, [record.eventId]);
+               FROM vault_audit_events WHERE event_id=$1`,
+            [record.eventId],
+          );
           const existing = previous.rows[0];
-          if (!existing || existing.vault_contract_id !== record.vaultContractId ||
-              existing.transaction_hash !== record.transactionHash ||
-              Number(existing.ledger_sequence) !== record.ledger ||
-              existing.event_type !== record.eventType ||
-              (existing.allocation_id ?? undefined) !== record.allocationId ||
-              (existing.payment_id ?? undefined) !== record.paymentId ||
-              canonical(existing.payload) !== canonical(record.payload) ||
-              existing.schema_version !== (record.schemaVersion ?? 1))
-            throw new Error("Conflicting indexed event; refusing cursor advancement");
+          if (
+            !existing ||
+            existing.vault_contract_id !== record.vaultContractId ||
+            existing.transaction_hash !== record.transactionHash ||
+            Number(existing.ledger_sequence) !== record.ledger ||
+            existing.event_type !== record.eventType ||
+            (existing.allocation_id ?? undefined) !== record.allocationId ||
+            (existing.payment_id ?? undefined) !== record.paymentId ||
+            canonical(existing.payload) !== canonical(record.payload) ||
+            existing.schema_version !== (record.schemaVersion ?? 1)
+          )
+            throw new Error(
+              "Conflicting indexed event; refusing cursor advancement",
+            );
         }
       }
       const lastIndexedLedger = records.reduce<number | null>(
-        (max, item) => max === null ? item.ledger : Math.max(max, item.ledger), null);
+        (max, item) =>
+          max === null ? item.ledger : Math.max(max, item.ledger),
+        null,
+      );
       await client.query(
         `INSERT INTO vault_event_cursors (vault_contract_id, rpc_cursor, last_indexed_ledger)
          VALUES ($1, $2, $3)
@@ -171,6 +196,20 @@ export class PostgresVaultAuditStore implements VaultAuditStore {
     } finally {
       client.release();
     }
+  }
+
+  public async markScannedThrough(
+    contractId: string,
+    ledger: number,
+  ): Promise<void> {
+    if (!Number.isSafeInteger(ledger) || ledger < 1)
+      throw new Error("Invalid scanned ledger");
+    await this.pool.query(
+      `UPDATE vault_event_cursors SET last_scanned_ledger =
+         GREATEST(COALESCE(last_scanned_ledger, 0), $2), updated_at = NOW()
+       WHERE vault_contract_id = $1`,
+      [contractId, ledger],
+    );
   }
 
   public async listAllocation(
@@ -227,6 +266,7 @@ export interface VaultEventSource {
   getEvents(request: { cursor?: string; startLedger?: number }): Promise<{
     cursor: string;
     events: IndexedRpcEvent[];
+    latestLedger?: number;
   }>;
   getLatestLedger?(): Promise<number>;
 }
@@ -234,11 +274,21 @@ export interface VaultEventSource {
 class StellarVaultEventSource implements VaultEventSource {
   private readonly server: ResilientRpc;
 
-  public constructor(private readonly config: AppConfig, monitor?: OperationalMonitor) {
+  public constructor(
+    private readonly config: AppConfig,
+    monitor?: OperationalMonitor,
+  ) {
     this.server = new ResilientRpc(
       config.STELLAR_RPC_URL,
-      (config.STELLAR_RPC_FALLBACK_URLS ?? "").split(",").map(value => value.trim()).filter(Boolean),
-      { monitor, timeoutMs: config.STELLAR_RPC_TIMEOUT_MS, expectedNetworkPassphrase: config.STELLAR_NETWORK_PASSPHRASE },
+      (config.STELLAR_RPC_FALLBACK_URLS ?? "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean),
+      {
+        monitor,
+        timeoutMs: config.STELLAR_RPC_TIMEOUT_MS,
+        expectedNetworkPassphrase: config.STELLAR_NETWORK_PASSPHRASE,
+      },
     );
   }
   public async getLatestLedger(): Promise<number> {
@@ -270,6 +320,7 @@ class StellarVaultEventSource implements VaultEventSource {
         });
     return {
       cursor: response.cursor,
+      latestLedger: response.latestLedger,
       events: response.events.map((event) => ({
         id: event.id,
         contractId: event.contractId?.contractId(),
@@ -290,8 +341,12 @@ export class VaultAuditIndexer {
   private latestIndexedAt?: string;
 
   public getLatestEventLagSeconds(now = Date.now()): number | undefined {
-    const timestamp = this.latestIndexedAt ? Date.parse(this.latestIndexedAt) : NaN;
-    return Number.isFinite(timestamp) ? Math.max(0, (now - timestamp) / 1000) : undefined;
+    const timestamp = this.latestIndexedAt
+      ? Date.parse(this.latestIndexedAt)
+      : NaN;
+    return Number.isFinite(timestamp)
+      ? Math.max(0, (now - timestamp) / 1000)
+      : undefined;
   }
 
   public constructor(
@@ -311,51 +366,120 @@ export class VaultAuditIndexer {
     return { indexed: result.indexed, cursor: result.cursor };
   }
 
-  public async syncAll(maxPages = 20): Promise<{ indexed: number; cursor: string; pages: number; lagLedgers?: number }> {
-    if (this.inProgress) throw new Error("Indexer already running; concurrent cursor advancement is unsafe");
-    if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100) throw new Error("maxPages must be 1..100");
+  public async syncAll(maxPages = 20): Promise<{
+    indexed: number;
+    cursor: string;
+    pages: number;
+    lagLedgers?: number;
+  }> {
+    if (this.inProgress)
+      throw new Error(
+        "Indexer already running; concurrent cursor advancement is unsafe",
+      );
+    if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100)
+      throw new Error("maxPages must be 1..100");
     this.inProgress = true;
-    let indexed = 0, pages = 0;
+    let indexed = 0,
+      pages = 0;
     let cursor = "";
     let lastLedger: number | undefined;
     try {
-      cursor = await this.store.getCursor(this.config.STELLOC_VAULT_CONTRACT_ID) ?? "";
+      cursor =
+        (await this.store.getCursor(this.config.STELLOC_VAULT_CONTRACT_ID)) ??
+        "";
       for (let pageNumber = 0; pageNumber < maxPages; pageNumber++) {
-        const page = await this.source.getEvents(cursor
-          ? { cursor }
-          : { startLedger: this.config.STELLOC_EVENT_START_LEDGER });
-        if (!page || typeof page.cursor !== "string" || !Array.isArray(page.events))
+        const page = await this.source.getEvents(
+          cursor
+            ? { cursor }
+            : { startLedger: this.config.STELLOC_EVENT_START_LEDGER },
+        );
+        if (
+          !page ||
+          typeof page.cursor !== "string" ||
+          !Array.isArray(page.events)
+        )
           throw new Error("Invalid event-index response");
         if (page.cursor === cursor && pages > 0) break;
         const records = page.events
-          .filter(event => event.contractId === this.config.STELLOC_VAULT_CONTRACT_ID)
-          .map(event => toAuditRecord(event, this.config.STELLOC_VAULT_CONTRACT_ID))
+          .filter(
+            (event) =>
+              event.contractId === this.config.STELLOC_VAULT_CONTRACT_ID,
+          )
+          .map((event) =>
+            toAuditRecord(event, this.config.STELLOC_VAULT_CONTRACT_ID),
+          )
           .filter((record): record is VaultAuditRecord => record !== undefined);
         // Queue notifications BEFORE the cursor checkpoint. Event IDs deduplicate
         // retries after a crash, preventing missed deliveries on replay.
         if (this.notifications && this.organizationId)
           for (const record of records) {
-            const eventType: NotificationEvent | undefined = record.eventType === "PaymentRequested"
-              ? "approval_requested" : record.eventType === "PaymentExecuted" ? "settlement_confirmed" : undefined;
-            if (eventType) await this.notifications.enqueueForEvent(this.organizationId, record.eventId, eventType);
+            const eventType: NotificationEvent | undefined =
+              record.eventType === "PaymentRequested"
+                ? "approval_requested"
+                : record.eventType === "PaymentExecuted"
+                  ? "settlement_confirmed"
+                  : undefined;
+            if (eventType)
+              await this.notifications.enqueueForEvent(
+                this.organizationId,
+                record.eventId,
+                eventType,
+              );
           }
         // The cursor is committed only after every event in the page is durable.
-        await this.store.savePage(this.config.STELLOC_VAULT_CONTRACT_ID, page.cursor, records);
+        await this.store.savePage(
+          this.config.STELLOC_VAULT_CONTRACT_ID,
+          page.cursor,
+          records,
+        );
         for (const record of records)
-          if (!this.latestIndexedAt || record.ledgerClosedAt > this.latestIndexedAt)
+          if (
+            !this.latestIndexedAt ||
+            record.ledgerClosedAt > this.latestIndexedAt
+          )
             this.latestIndexedAt = record.ledgerClosedAt;
         indexed += records.length;
         pages += 1;
         cursor = page.cursor;
-        for (const record of records) lastLedger = Math.max(lastLedger ?? 0, record.ledger);
-        if (page.events.length < 100 || !page.cursor) break;
+        for (const record of records)
+          lastLedger = Math.max(lastLedger ?? 0, record.ledger);
+        if (page.events.length < 100 || !page.cursor) {
+          // Save a scan watermark only after all indexed events in the final
+          // page have been durably committed; a partial page is not evidence.
+          if (
+            page.latestLedger !== undefined &&
+            Number.isSafeInteger(page.latestLedger) &&
+            page.latestLedger >= (lastLedger ?? 0)
+          ) {
+            await this.store.markScannedThrough?.(
+              this.config.STELLOC_VAULT_CONTRACT_ID,
+              page.latestLedger,
+            );
+            this.monitor?.recordIndexerLagSeconds(0);
+          }
+          break;
+        }
       }
-      const latest = this.source.getLatestLedger ? await this.source.getLatestLedger().catch(() => undefined) : undefined;
-      const lagLedgers = latest !== undefined && lastLedger !== undefined ? Math.max(0, latest - lastLedger) : undefined;
+      const latest = this.source.getLatestLedger
+        ? await this.source.getLatestLedger().catch(() => undefined)
+        : undefined;
+      const lagLedgers =
+        latest !== undefined && lastLedger !== undefined
+          ? Math.max(0, latest - lastLedger)
+          : undefined;
       this.monitor?.recordIndexerProgress(indexed, pages, lagLedgers);
-      return { indexed, cursor, pages, ...(lagLedgers === undefined ? {} : { lagLedgers }) };
+      return {
+        indexed,
+        cursor,
+        pages,
+        ...(lagLedgers === undefined ? {} : { lagLedgers }),
+      };
     } catch (error) {
-      await this.monitor?.recordDependencyFailure("stellar_rpc", "event_index", error);
+      await this.monitor?.recordDependencyFailure(
+        "stellar_rpc",
+        "event_index",
+        error,
+      );
       throw error;
     } finally {
       this.inProgress = false;
@@ -375,7 +499,9 @@ function toAuditRecord(
   const allocationId =
     eventType === "PaymentRequested"
       ? stringId(event.topics[2])
-      : eventType === "AllocationCreated" || eventType === "FundsDeposited"
+      : eventType === "AllocationCreated" ||
+          eventType === "FundsDeposited" ||
+          eventType === "FundsReclaimed"
         ? stringId(event.topics[1])
         : undefined;
 

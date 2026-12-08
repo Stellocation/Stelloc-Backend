@@ -1,0 +1,52 @@
+name: Protected production release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+jobs:
+  publish-approved-artifact:
+    name: Verify release, approved evidence and signed provenance
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production-approval
+    env:
+      STELLOC_MAINNET_RELEASE_JSON: ${{ secrets.STELLOC_MAINNET_RELEASE_JSON }}
+      STELLOC_RELEASE_EVIDENCE_JSON: ${{ secrets.STELLOC_RELEASE_EVIDENCE_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verify independent Mainnet approvals and live operational SLO evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$STELLOC_MAINNET_RELEASE_JSON"
+          test -n "$STELLOC_RELEASE_EVIDENCE_JSON"
+          umask 077
+          printf '%s' "$STELLOC_RELEASE_EVIDENCE_JSON" > "$RUNNER_TEMP/release-evidence.json"
+          npm run release:verify
+          npm run release:readiness -- "$RUNNER_TEMP/release-evidence.json"
+          rm "$RUNNER_TEMP/release-evidence.json"
+      - name: Build immutable backend release artifact
+        run: |
+          npm run check
+          npm run build
+          tar -czf "stelloc-backend-${GITHUB_SHA}.tar.gz" dist package.json package-lock.json db
+          sha256sum "stelloc-backend-${GITHUB_SHA}.tar.gz" > "stelloc-backend-${GITHUB_SHA}.sha256"
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "stelloc-backend-${{ github.sha }}.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: protected-release-${{ github.sha }}
+          path: |
+            stelloc-backend-*.tar.gz
+            stelloc-backend-*.sha256
+          retention-days: 90

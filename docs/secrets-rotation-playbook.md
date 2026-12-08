@@ -4,14 +4,14 @@ Use managed secret stores with revision history and access-controlled
 approval. No production values, keys, or reveal links belong in source,
 CI logs, issues, screenshots or recovery evidence.
 
-| Credential | Accountable owner | Staged cutover | Safe rollback |
-| --- | --- | --- | --- |
-| Tenant API tokens | Security | Publish old + new token entries, deploy and probe both, revoke old after clients migrate | Restore previous token set before revoking |
-| PostgreSQL | Data/platform | Create new role with grants, rotate application URL with rolling instances, retire previous role | Reactivate old role and URL if retained |
-| Alert webhook | Platform on-call | Configure new endpoint, send redacted test alert, then retire old endpoint | Restore old webhook revision |
-| Backup encryption | Data/security | Start new backup generation with new KMS/passphrase version and retain old decrypt authority for retention window | Restore previous key version for old archives |
-| Stellar RPC | Platform | Provision second endpoint/API credential, run Testnet probe, switch runtime reference, revoke old one | Repoint to prior healthy endpoint |
-| Release gate/CI | Security/release owner | Replace managed environment secret, verify protected approval workflow, revoke previous version | Restore previous secret-manager version |
+| Credential        | Accountable owner      | Staged cutover                                                                                                    | Safe rollback                                 |
+| ----------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Tenant API tokens | Security               | Publish old + new token entries, deploy and probe both, revoke old after clients migrate                          | Restore previous token set before revoking    |
+| PostgreSQL        | Data/platform          | Create new role with grants, rotate application URL with rolling instances, retire previous role                  | Reactivate old role and URL if retained       |
+| Alert webhook     | Platform on-call       | Configure new endpoint, send redacted test alert, then retire old endpoint                                        | Restore old webhook revision                  |
+| Backup encryption | Data/security          | Start new backup generation with new KMS/passphrase version and retain old decrypt authority for retention window | Restore previous key version for old archives |
+| Stellar RPC       | Platform               | Provision second endpoint/API credential, run Testnet probe, switch runtime reference, revoke old one             | Repoint to prior healthy endpoint             |
+| Release gate/CI   | Security/release owner | Replace managed environment secret, verify protected approval workflow, revoke previous version                   | Restore previous secret-manager version       |
 
 For tenant API tokens, the authenticated service reads a JSON array of
 `{token, organizationId, memberId}` records. Overlapping old/new token

@@ -47,13 +47,21 @@ export class OperationalMonitor {
     this.increment("abuse|" + category + "|" + outcome);
   }
 
-  public recordIndexerProgress(indexed: number, pages: number, lagLedgers?: number) {
+  public recordIndexerProgress(
+    indexed: number,
+    pages: number,
+    lagLedgers?: number,
+  ) {
     this.incrementBy("indexer|events", indexed);
     this.incrementBy("indexer|pages", pages);
-    if (lagLedgers !== undefined) this.indexerGauges.set("lag_ledgers", lagLedgers);
+    if (lagLedgers !== undefined)
+      this.indexerGauges.set("lag_ledgers", lagLedgers);
   }
 
-  public recordNotificationDelivery(channel: string, outcome: "delivered" | "failed" | "retried") {
+  public recordNotificationDelivery(
+    channel: string,
+    outcome: "delivered" | "failed" | "retried",
+  ) {
     this.increment("notification|" + channel + "|" + outcome);
   }
 
@@ -66,10 +74,37 @@ export class OperationalMonitor {
     const seconds = Math.max(0, elapsedMs / 1000);
     const key = method.toUpperCase() + "|" + route;
     this.increment("latency_count|" + key);
-    this.counters.set("latency_sum|" + key, (this.counters.get("latency_sum|" + key) ?? 0) + seconds);
+    this.counters.set(
+      "latency_sum|" + key,
+      (this.counters.get("latency_sum|" + key) ?? 0) + seconds,
+    );
     for (const bucket of [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]) {
-      if (seconds <= bucket) this.increment("latency_bucket|" + key + "|" + bucket);
+      if (seconds <= bucket)
+        this.increment("latency_bucket|" + key + "|" + bucket);
     }
+  }
+
+  public beginReconciliationCycle() {
+    this.indexerGauges.set("reconciliation_mismatches", 0);
+    this.indexerGauges.set("reconciliation_inconclusive", 0);
+  }
+
+  public recordReconciliation(status: "matched" | "mismatch" | "inconclusive") {
+    this.increment("reconciliation|" + status);
+    this.indexerGauges.set(
+      "reconciliation_last_run",
+      Math.floor(this.now().getTime() / 1000),
+    );
+    if (status === "mismatch")
+      this.indexerGauges.set(
+        "reconciliation_mismatches",
+        (this.indexerGauges.get("reconciliation_mismatches") ?? 0) + 1,
+      );
+    if (status === "inconclusive")
+      this.indexerGauges.set(
+        "reconciliation_inconclusive",
+        (this.indexerGauges.get("reconciliation_inconclusive") ?? 0) + 1,
+      );
   }
 
   public recordTransactionState(state: "pending" | "success" | "failed") {
@@ -77,7 +112,8 @@ export class OperationalMonitor {
   }
 
   public recordIndexerLagSeconds(seconds: number) {
-    if (Number.isFinite(seconds) && seconds >= 0) this.indexerGauges.set("lag_seconds", seconds);
+    if (Number.isFinite(seconds) && seconds >= 0)
+      this.indexerGauges.set("lag_seconds", seconds);
   }
 
   public async recordDependencyFailure(
@@ -100,7 +136,8 @@ export class OperationalMonitor {
     this.lastAlertAt.set(key, now.getTime());
     // Dependency error details may leak secrets or account identifiers.
     void error;
-    const message = "Operational dependency or security control reported a failure";
+    const message =
+      "Operational dependency or security control reported a failure";
     try {
       await this.alertSink({
         service: "stelloc-backend",
@@ -161,44 +198,118 @@ export class OperationalMonitor {
     }
     lines.push("# HELP stelloc_indexer_events_total Indexed Stellar events.");
     lines.push("# TYPE stelloc_indexer_events_total counter");
-    lines.push("stelloc_indexer_events_total " + (this.counters.get("indexer|events") ?? 0));
+    lines.push(
+      "stelloc_indexer_events_total " +
+        (this.counters.get("indexer|events") ?? 0),
+    );
     lines.push("# HELP stelloc_indexer_pages_total Indexed event pages.");
     lines.push("# TYPE stelloc_indexer_pages_total counter");
-    lines.push("stelloc_indexer_pages_total " + (this.counters.get("indexer|pages") ?? 0));
-    lines.push("# HELP stelloc_indexer_lag_ledgers Current index lag in Stellar ledgers.");
+    lines.push(
+      "stelloc_indexer_pages_total " +
+        (this.counters.get("indexer|pages") ?? 0),
+    );
+    lines.push(
+      "# HELP stelloc_indexer_lag_ledgers Current index lag in Stellar ledgers.",
+    );
     lines.push("# TYPE stelloc_indexer_lag_ledgers gauge");
-    lines.push("stelloc_indexer_lag_ledgers " + (this.indexerGauges.get("lag_ledgers") ?? 0));
-    lines.push("# HELP stelloc_notification_delivery_total Notification delivery outcomes.");
+    lines.push(
+      "stelloc_indexer_lag_ledgers " +
+        (this.indexerGauges.get("lag_ledgers") ?? 0),
+    );
+    lines.push(
+      "# HELP stelloc_notification_delivery_total Notification delivery outcomes.",
+    );
     lines.push("# TYPE stelloc_notification_delivery_total counter");
     for (const [key, value] of [...this.counters.entries()].sort()) {
       const [kind, channel, outcome] = key.split("|");
-      if (kind === "notification") lines.push(
-        "stelloc_notification_delivery_total" + metricLabels({ channel: channel!, outcome: outcome! }) + " " + value,
-      );
+      if (kind === "notification")
+        lines.push(
+          "stelloc_notification_delivery_total" +
+            metricLabels({ channel: channel!, outcome: outcome! }) +
+            " " +
+            value,
+        );
     }
     lines.push("# HELP stelloc_http_duration_seconds HTTP response duration.");
     lines.push("# TYPE stelloc_http_duration_seconds histogram");
-    lines.push("# HELP stelloc_transaction_states_total Observed transaction states.");
+    lines.push(
+      "# HELP stelloc_transaction_states_total Observed transaction states.",
+    );
     lines.push("# TYPE stelloc_transaction_states_total counter");
     for (const [key, value] of [...this.counters.entries()].sort()) {
       const [kind, method, route] = key.split("|");
       if (kind === "latency_count") {
         for (const limit of [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]) {
-          const count = this.counters.get("latency_bucket|" + method + "|" + route + "|" + limit) ?? 0;
-          lines.push("stelloc_http_duration_seconds_bucket" + metricLabels({ method: method!, route: route!, le: String(limit) }) + " " + count);
+          const count =
+            this.counters.get(
+              "latency_bucket|" + method + "|" + route + "|" + limit,
+            ) ?? 0;
+          lines.push(
+            "stelloc_http_duration_seconds_bucket" +
+              metricLabels({
+                method: method!,
+                route: route!,
+                le: String(limit),
+              }) +
+              " " +
+              count,
+          );
         }
-        lines.push("stelloc_http_duration_seconds_bucket" + metricLabels({ method: method!, route: route!, le: "+Inf" }) + " " + value);
-        lines.push("stelloc_http_duration_seconds_count" + metricLabels({ method: method!, route: route! }) + " " + value);
+        lines.push(
+          "stelloc_http_duration_seconds_bucket" +
+            metricLabels({ method: method!, route: route!, le: "+Inf" }) +
+            " " +
+            value,
+        );
+        lines.push(
+          "stelloc_http_duration_seconds_count" +
+            metricLabels({ method: method!, route: route! }) +
+            " " +
+            value,
+        );
       }
       if (kind === "latency_sum")
-        lines.push("stelloc_http_duration_seconds_sum" + metricLabels({ method: method!, route: route! }) + " " + value);
+        lines.push(
+          "stelloc_http_duration_seconds_sum" +
+            metricLabels({ method: method!, route: route! }) +
+            " " +
+            value,
+        );
       if (kind === "transaction")
-        lines.push("stelloc_transaction_states_total" + metricLabels({ state: method! }) + " " + value);
+        lines.push(
+          "stelloc_transaction_states_total" +
+            metricLabels({ state: method! }) +
+            " " +
+            value,
+        );
     }
     if (this.indexerGauges.has("lag_seconds")) {
-      lines.push("# HELP stelloc_indexer_lag_seconds Age of the latest indexed ledger event.");
+      lines.push(
+        "# HELP stelloc_indexer_lag_seconds Age of the latest indexed ledger event.",
+      );
       lines.push("# TYPE stelloc_indexer_lag_seconds gauge");
-      lines.push("stelloc_indexer_lag_seconds " + this.indexerGauges.get("lag_seconds"));
+      lines.push(
+        "stelloc_indexer_lag_seconds " + this.indexerGauges.get("lag_seconds"),
+      );
+    }
+    lines.push("# TYPE stelloc_reconciliation_mismatches gauge");
+    lines.push(
+      "stelloc_reconciliation_mismatches " +
+        (this.indexerGauges.get("reconciliation_mismatches") ?? 0),
+    );
+    lines.push("# TYPE stelloc_reconciliation_inconclusive gauge");
+    lines.push(
+      "stelloc_reconciliation_inconclusive " +
+        (this.indexerGauges.get("reconciliation_inconclusive") ?? 0),
+    );
+    if (this.indexerGauges.has("reconciliation_last_run")) {
+      lines.push(
+        "# TYPE stelloc_reconciliation_last_run_timestamp_seconds gauge",
+      );
+      lines.push(
+        "stelloc_reconciliation_last_run_timestamp_seconds " +
+          this.indexerGauges.get("reconciliation_last_run"),
+      );
     }
     return `${lines.join("\n")}\n`;
   }

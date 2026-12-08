@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: stelloc_staging
+      POSTGRES_USER: stelloc_staging
+      POSTGRES_PASSWORD: ${STAGING_POSTGRES_PASSWORD:?dedicated-staging-password-required}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stelloc_staging -d stelloc_staging"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - staging_postgres_data:/var/lib/postgresql/data
+    networks:
+      - staging_private
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.staging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      STELLOC_NETWORK_MODE: testnet
+      STELLAR_RPC_URL: ${STELLAR_RPC_URL:?staging-testnet-rpc-required}
+      STELLAR_NETWORK_PASSPHRASE: Test SDF Network ; September 2015
+      STELLOC_VAULT_CONTRACT_ID: ${STELLOC_VAULT_CONTRACT_ID:?testnet-contract-required}
+      DATABASE_URL: postgresql://stelloc_staging:${STAGING_POSTGRES_PASSWORD}@postgres:5432/stelloc_staging
+    command: ["npm", "run", "migrate"]
+    restart: "no"
+    networks:
+      - staging_private
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.staging
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      NODE_ENV: development
+      STELLOC_NETWORK_MODE: testnet
+      STELLAR_RPC_URL: ${STELLAR_RPC_URL:?staging-testnet-rpc-required}
+      STELLAR_NETWORK_PASSPHRASE: Test SDF Network ; September 2015
+      STELLOC_VAULT_CONTRACT_ID: ${STELLOC_VAULT_CONTRACT_ID:?testnet-contract-required}
+      STELLOC_EVENT_START_LEDGER: 1
+      DATABASE_URL: postgresql://stelloc_staging:${STAGING_POSTGRES_PASSWORD}@postgres:5432/stelloc_staging
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+    networks:
+      - staging_private
+
+volumes:
+  staging_postgres_data:
+
+networks:
+  staging_private:
+    internal: false

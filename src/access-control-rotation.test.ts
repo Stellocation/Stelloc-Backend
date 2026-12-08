@@ -16,21 +16,55 @@ const config: AppConfig = {
   STELLOC_NETWORK_MODE: "testnet",
   STELLAR_RPC_URL: "https://soroban-testnet.stellar.org",
   STELLAR_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015",
-  STELLOC_VAULT_CONTRACT_ID: "CDCBXLMB3SEFBLAOVKCFTLXV53A2MAUDD2WQ2SHLLN5WMAY4ARRPBPRF",
+  STELLOC_VAULT_CONTRACT_ID:
+    "CDCBXLMB3SEFBLAOVKCFTLXV53A2MAUDD2WQ2SHLLN5WMAY4ARRPBPRF",
   STELLOC_EVENT_START_LEDGER: 1,
 };
 
 test("supports overlapping access token versions then revokes the old one", async () => {
   const old = { token: "dummy-old-token", ...identity };
   const next = { token: "dummy-new-token", ...identity };
-  const overlapping = new AccessControl({ ...config, STELLOC_ACCESS_TOKENS: JSON.stringify([old, next]) });
-  assert.deepEqual(await overlapping.authenticate("Bearer dummy-old-token", identity.organizationId), identity);
-  assert.deepEqual(await overlapping.authenticate("Bearer dummy-new-token", identity.organizationId), identity);
-  const rotated = new AccessControl({ ...config, STELLOC_ACCESS_TOKENS: JSON.stringify([next]) });
-  assert.deepEqual(await rotated.authenticate("Bearer dummy-new-token", identity.organizationId), identity);
-  await assert.rejects(
-    () => rotated.authenticate("Bearer dummy-old-token", identity.organizationId),
-    (error: unknown) => error instanceof AccessControlError && error.code === "INVALID_ACCESS_TOKEN",
+  const overlapping = new AccessControl({
+    ...config,
+    STELLOC_ACCESS_TOKENS: JSON.stringify([old, next]),
+  });
+  assert.deepEqual(
+    await overlapping.authenticate(
+      "Bearer dummy-old-token",
+      identity.organizationId,
+    ),
+    identity,
   );
-  assert.throws(() => new AccessControl({ ...config, STELLOC_ACCESS_TOKENS: JSON.stringify([next, next]) }));
+  assert.deepEqual(
+    await overlapping.authenticate(
+      "Bearer dummy-new-token",
+      identity.organizationId,
+    ),
+    identity,
+  );
+  const rotated = new AccessControl({
+    ...config,
+    STELLOC_ACCESS_TOKENS: JSON.stringify([next]),
+  });
+  assert.deepEqual(
+    await rotated.authenticate(
+      "Bearer dummy-new-token",
+      identity.organizationId,
+    ),
+    identity,
+  );
+  await assert.rejects(
+    () =>
+      rotated.authenticate("Bearer dummy-old-token", identity.organizationId),
+    (error: unknown) =>
+      error instanceof AccessControlError &&
+      error.code === "INVALID_ACCESS_TOKEN",
+  );
+  assert.throws(
+    () =>
+      new AccessControl({
+        ...config,
+        STELLOC_ACCESS_TOKENS: JSON.stringify([next, next]),
+      }),
+  );
 });
