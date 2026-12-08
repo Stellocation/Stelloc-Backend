@@ -287,6 +287,12 @@ export class VaultAuditIndexer {
   private readonly source: VaultEventSource;
   private inProgress = false;
   private readonly monitor?: OperationalMonitor;
+  private latestIndexedAt?: string;
+
+  public getLatestEventLagSeconds(now = Date.now()): number | undefined {
+    const timestamp = this.latestIndexedAt ? Date.parse(this.latestIndexedAt) : NaN;
+    return Number.isFinite(timestamp) ? Math.max(0, (now - timestamp) / 1000) : undefined;
+  }
 
   public constructor(
     private readonly config: AppConfig,
@@ -335,6 +341,9 @@ export class VaultAuditIndexer {
           }
         // The cursor is committed only after every event in the page is durable.
         await this.store.savePage(this.config.STELLOC_VAULT_CONTRACT_ID, page.cursor, records);
+        for (const record of records)
+          if (!this.latestIndexedAt || record.ledgerClosedAt > this.latestIndexedAt)
+            this.latestIndexedAt = record.ledgerClosedAt;
         indexed += records.length;
         pages += 1;
         cursor = page.cursor;

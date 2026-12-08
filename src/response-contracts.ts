@@ -47,7 +47,7 @@ const contracts: Record<string, z.ZodTypeAny> = {
     .object({
       status: z.literal("ok"),
       service: z.literal("stelloc-backend"),
-      environment: z.enum(["test", "development", "production"]),
+      environment: z.enum(["test", "development", "production"]).optional(),
     })
     .strict(),
   "GET /ready": z

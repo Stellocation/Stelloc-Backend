@@ -106,7 +106,7 @@ test("rejects untrusted browser origins and rate limits protected API calls", as
   );
   assert.equal(
     preflight.headers["access-control-allow-methods"],
-    "GET, POST, OPTIONS",
+    "GET, POST, DELETE, OPTIONS",
   );
 
   const first = await app.inject({
@@ -383,4 +383,46 @@ test("the API exposes allocation and payment audit histories", async (t) => {
   assert.equal(allocation.json().events[0].eventId, "event-1");
   assert.equal(payment.statusCode, 200);
   assert.equal(payment.json().events[0].eventType, "PaymentRequested");
+});
+test("production health and request errors do not reveal private deployment details", async (t) => {
+  const app = buildApp({ ...config, NODE_ENV: "production" });
+  t.after(() => app.close());
+  const health = await app.inject({ method: "GET", url: "/health" });
+  assert.equal(health.statusCode, 200);
+  assert.deepEqual(health.json(), { status: "ok", service: "stelloc-backend" });
+  assert.equal(health.headers["cache-control"], "no-store");
+  assert.match(String(health.headers["strict-transport-security"]), /max-age/);
+  const rejected = await app.inject({ method: "GET", url: "/v1/audit/allocations/1" });
+  assert.equal(rejected.statusCode, 426);
+  assert.equal(rejected.json().error.code, "HTTPS_REQUIRED");
+});
+
+test("correlates inbound trace IDs to sanitized route spans", async (t) => {
+  const spans: import("./tracing.js").CompletedTrace[] = [];
+  const app = buildApp(config, { traceExporter: async (span) => { spans.push(span); } });
+  t.after(() => app.close());
+  const traceId = "a".repeat(32);
+  const response = await app.inject({
+    method: "GET",
+    url: "/health",
+    headers: { traceparent: "00-" + traceId + "-" + "b".repeat(16) + "-01" },
+  });
+  assert.equal(response.statusCode, 200);
+  assert.match(String(response.headers.traceparent), new RegExp("^00-" + traceId));
+  assert.equal(spans[0]?.traceId, traceId);
+  assert.equal(spans[0]?.route, "/health");
+  assert.equal(spans[0]?.statusCode, 200);
+  assert.equal(spans[0]?.requestId, response.headers["x-request-id"]);
+});
+
+test("CORS rejects hostile origins without reflecting them", async (t) => {
+  const app = buildApp({ ...config, STELLOC_ALLOWED_ORIGINS: "https://safe.example" });
+  t.after(() => app.close());
+  const response = await app.inject({
+    method: "OPTIONS",
+    url: "/v1/organization/approval-authorities/1",
+    headers: { origin: "https://hostile.example" },
+  });
+  assert.equal(response.statusCode, 403);
+  assert.equal(response.headers["access-control-allow-origin"], undefined);
 });

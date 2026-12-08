@@ -1,4 +1,4 @@
-export type OperationalDependency = "database" | "stellar_rpc";
+export type OperationalDependency = "database" | "stellar_rpc" | "security";
 
 export interface OperationalAlert {
   service: "stelloc-backend";
@@ -62,6 +62,24 @@ export class OperationalMonitor {
     this.increment(`http|${method.toUpperCase()}|${route}|${statusClass}`);
   }
 
+  public recordHttpLatency(method: string, route: string, elapsedMs: number) {
+    const seconds = Math.max(0, elapsedMs / 1000);
+    const key = method.toUpperCase() + "|" + route;
+    this.increment("latency_count|" + key);
+    this.counters.set("latency_sum|" + key, (this.counters.get("latency_sum|" + key) ?? 0) + seconds);
+    for (const bucket of [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]) {
+      if (seconds <= bucket) this.increment("latency_bucket|" + key + "|" + bucket);
+    }
+  }
+
+  public recordTransactionState(state: "pending" | "success" | "failed") {
+    this.increment("transaction|" + state);
+  }
+
+  public recordIndexerLagSeconds(seconds: number) {
+    if (Number.isFinite(seconds) && seconds >= 0) this.indexerGauges.set("lag_seconds", seconds);
+  }
+
   public async recordDependencyFailure(
     dependency: OperationalDependency,
     operation: string,
@@ -80,10 +98,9 @@ export class OperationalMonitor {
       return;
 
     this.lastAlertAt.set(key, now.getTime());
-    const message =
-      error instanceof Error
-        ? error.message.slice(0, 240)
-        : "Dependency failure";
+    // Dependency error details may leak secrets or account identifiers.
+    void error;
+    const message = "Operational dependency or security control reported a failure";
     try {
       await this.alertSink({
         service: "stelloc-backend",
@@ -158,6 +175,30 @@ export class OperationalMonitor {
       if (kind === "notification") lines.push(
         "stelloc_notification_delivery_total" + metricLabels({ channel: channel!, outcome: outcome! }) + " " + value,
       );
+    }
+    lines.push("# HELP stelloc_http_duration_seconds HTTP response duration.");
+    lines.push("# TYPE stelloc_http_duration_seconds histogram");
+    lines.push("# HELP stelloc_transaction_states_total Observed transaction states.");
+    lines.push("# TYPE stelloc_transaction_states_total counter");
+    for (const [key, value] of [...this.counters.entries()].sort()) {
+      const [kind, method, route] = key.split("|");
+      if (kind === "latency_count") {
+        for (const limit of [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]) {
+          const count = this.counters.get("latency_bucket|" + method + "|" + route + "|" + limit) ?? 0;
+          lines.push("stelloc_http_duration_seconds_bucket" + metricLabels({ method: method!, route: route!, le: String(limit) }) + " " + count);
+        }
+        lines.push("stelloc_http_duration_seconds_bucket" + metricLabels({ method: method!, route: route!, le: "+Inf" }) + " " + value);
+        lines.push("stelloc_http_duration_seconds_count" + metricLabels({ method: method!, route: route! }) + " " + value);
+      }
+      if (kind === "latency_sum")
+        lines.push("stelloc_http_duration_seconds_sum" + metricLabels({ method: method!, route: route! }) + " " + value);
+      if (kind === "transaction")
+        lines.push("stelloc_transaction_states_total" + metricLabels({ state: method! }) + " " + value);
+    }
+    if (this.indexerGauges.has("lag_seconds")) {
+      lines.push("# HELP stelloc_indexer_lag_seconds Age of the latest indexed ledger event.");
+      lines.push("# TYPE stelloc_indexer_lag_seconds gauge");
+      lines.push("stelloc_indexer_lag_seconds " + this.indexerGauges.get("lag_seconds"));
     }
     return `${lines.join("\n")}\n`;
   }

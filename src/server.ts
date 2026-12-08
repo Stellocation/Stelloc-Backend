@@ -30,6 +30,7 @@ import {
 import { OrganizationAdministrationService } from "./organization-administration.js";
 import { verifyMigrations } from "./migrations.js";
 import { createWebhookAlertSink, OperationalMonitor } from "./operations.js";
+import { createOtlpExporter } from "./tracing.js";
 import { VaultTransactionService } from "./vault-transaction-service.js";
 import { ResilientRpc } from "./resilient-rpc.js";
 import {
@@ -115,6 +116,9 @@ async function start(): Promise<void> {
       notifications,
       immutableAudit,
       operationalMonitor,
+      traceExporter: config.STELLOC_OTLP_TRACES_URL
+        ? createOtlpExporter(config.STELLOC_OTLP_TRACES_URL, config.STELLOC_OTLP_AUTHORIZATION)
+        : undefined,
       jobs,
       rateLimitStore: databasePool
         ? new PostgresRateLimitStore(databasePool)

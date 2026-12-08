@@ -38,6 +38,9 @@ const environmentSchema = z.object({
   STELLOC_ACCESS_TOKENS: z.string().min(2).optional(),
   STELLOC_ALLOWED_ORIGINS: z.string().optional(),
   STELLOC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).optional(),
+  STELLOC_TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(5).optional(),
+  STELLOC_OTLP_TRACES_URL: z.string().url().optional(),
+  STELLOC_OTLP_AUTHORIZATION: z.string().min(1).optional(),
   STELLOC_METRICS_TOKEN: z.string().min(32).optional(),
   STELLOC_ALERT_WEBHOOK_URL: z.string().url().optional(),
   STELLOC_RELEASE_POLICY_JSON: z.string().min(2).optional(),
@@ -66,6 +69,26 @@ export function readConfig(
 ): AppConfig {
   const parsed = environmentSchema.safeParse(environment);
   if (parsed.success) {
+    const origins = (parsed.data.STELLOC_ALLOWED_ORIGINS ?? "")
+      .split(",").map(origin => origin.trim()).filter(Boolean);
+    if (new Set(origins).size !== origins.length)
+      throw new ConfigurationError(["STELLOC_ALLOWED_ORIGINS: duplicate origins are not permitted"]);
+    for (const origin of origins) {
+      let valid = false;
+      try {
+        const url = new URL(origin);
+        valid = url.origin === origin && !url.username && !url.password &&
+          (url.protocol === "https:" ||
+           (parsed.data.NODE_ENV !== "production" && url.protocol === "http:"));
+      } catch {
+        valid = false;
+      }
+      if (!valid)
+        throw new ConfigurationError(["STELLOC_ALLOWED_ORIGINS: use exact, canonical HTTPS origins in production"]);
+    }
+    if (parsed.data.NODE_ENV === "production" && parsed.data.STELLOC_OTLP_TRACES_URL &&
+        !parsed.data.STELLOC_OTLP_TRACES_URL.startsWith("https:"))
+      throw new ConfigurationError(["STELLOC_OTLP_TRACES_URL: production collector must use HTTPS"]);
     let mainnetRelease: MainnetRelease | undefined;
     if (parsed.data.STELLOC_MAINNET_RELEASE_JSON)
       try {

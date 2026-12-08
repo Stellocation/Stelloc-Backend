@@ -207,3 +207,20 @@ test("requires an explicit browser origin allowlist in production", () => {
     }),
   );
 });
+test("rejects wildcard, path-bearing and insecure production CORS origins", () => {
+  for (const origins of ["*", "https://app.example.org/path", "http://app.example.org"]) {
+    assert.throws(
+      () => readConfig({ ...validEnvironment, NODE_ENV: "production", STELLOC_ALLOWED_ORIGINS: origins }),
+      (error: unknown) => error instanceof ConfigurationError &&
+        error.issues.some((issue) => issue.includes("STELLOC_ALLOWED_ORIGINS")),
+    );
+  }
+});
+
+test("rejects plaintext production OTLP endpoints", () => {
+  assert.throws(
+    () => readConfig({ ...validEnvironment, NODE_ENV: "production", STELLOC_OTLP_TRACES_URL: "http://collector.example/v1/traces" }),
+    (error: unknown) => error instanceof ConfigurationError &&
+      error.issues.some((issue) => issue.includes("STELLOC_OTLP_TRACES_URL")),
+  );
+});
