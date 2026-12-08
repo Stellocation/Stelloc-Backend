@@ -1,0 +1,58 @@
+name: Isolated staging smoke
+on:
+  pull_request:
+    paths:
+      - "deploy/**"
+      - "scripts/smoke-staging.ts"
+      - ".github/workflows/staging-smoke.yml"
+      - "src/**"
+      - "db/migrations/**"
+  push:
+    branches: ["feat/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ephemeral-staging:
+    name: Testnet backend against isolated disposable PostgreSQL
+    runs-on: ubuntu-latest
+    env:
+      STAGING_POSTGRES_PASSWORD: ephemeral-only-non-production-password
+      STELLAR_RPC_URL: https://soroban-testnet.stellar.org
+      STELLAR_NETWORK_PASSPHRASE: Test SDF Network ; September 2015
+      STELLOC_VAULT_CONTRACT_ID: CDCBXLMB3SEFBLAOVKCFTLXV53A2MAUDD2WQ2SHLLN5WMAY4ARRPBPRF
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated Testnet app and migrate dedicated database
+        run: docker compose -f deploy/compose.staging.yml up -d --build postgres migrate api
+      - name: Probe public health and fail closed on network mismatch
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/health >/dev/null; then break; fi
+            sleep 2
+          done
+          node scripts/smoke-staging.ts http://127.0.0.1:3000 --ephemeral
+      - name: Save sanitized service logs on failure
+        if: failure()
+        run: docker compose -f deploy/compose.staging.yml logs --no-color --tail=100
+      - name: Remove test-only resources
+        if: always()
+        run: docker compose -f deploy/compose.staging.yml down -v --remove-orphans
+
+  external-staging:
+    name: Probe approved external staging domain
+    if: github.event_name == 'workflow_dispatch'
+    needs: ephemeral-staging
+    environment: staging
+    runs-on: ubuntu-latest
+    env:
+      STAGING_BASE_URL: ${{ vars.STAGING_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate HTTPS staging deployment, release and readiness
+        run: |
+          test -n "$STAGING_BASE_URL"
+          node scripts/smoke-staging.ts "$STAGING_BASE_URL"

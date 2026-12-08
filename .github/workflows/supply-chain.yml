@@ -1,0 +1,36 @@
+name: Supply-chain assurance
+on:
+  pull_request:
+  push:
+    branches: [main, "feat/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dependency-audit-sbom:
+    name: Vulnerability audit and CycloneDX SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Block critical runtime dependency advisories
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Produce CycloneDX SBOM from locked production dependencies
+        run: npm sbom --sbom-format=cyclonedx --omit=dev > stelloc-sbom.cdx.json
+      - name: Validate SBOM and emit source revision
+        run: |
+          node -e 'const fs=require("fs");const s=JSON.parse(fs.readFileSync("stelloc-sbom.cdx.json"));if(s.bomFormat!=="CycloneDX"||!Array.isArray(s.components)||!s.components.length)process.exit(1)'
+          sha256sum stelloc-sbom.cdx.json | tee stelloc-sbom.sha256
+          printf 'source_sha=%s\n' "$GITHUB_SHA" >> stelloc-build-source.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supply-chain-${{ github.sha }}
+          path: |
+            stelloc-sbom.cdx.json
+            stelloc-sbom.sha256
+            stelloc-build-source.txt
+          retention-days: 90
