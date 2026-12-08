@@ -95,10 +95,22 @@ test("reconciliation gauges preserve one mismatched vault across subsequent clea
   monitor.recordReconciliation("mismatch");
   monitor.recordReconciliation("matched");
   monitor.recordReconciliation("inconclusive");
-  assert.match(monitor.renderPrometheus(), /stelloc_reconciliation_mismatches 1/);
-  assert.match(monitor.renderPrometheus(), /stelloc_reconciliation_inconclusive 1/);
+  assert.match(
+    monitor.renderPrometheus(),
+    /stelloc_reconciliation_mismatches 1/,
+  );
+  assert.match(
+    monitor.renderPrometheus(),
+    /stelloc_reconciliation_inconclusive 1/,
+  );
   monitor.beginReconciliationCycle();
   monitor.recordReconciliation("matched");
-  assert.match(monitor.renderPrometheus(), /stelloc_reconciliation_mismatches 0/);
-  assert.match(monitor.renderPrometheus(), /stelloc_reconciliation_inconclusive 0/);
+  assert.match(
+    monitor.renderPrometheus(),
+    /stelloc_reconciliation_mismatches 0/,
+  );
+  assert.match(
+    monitor.renderPrometheus(),
+    /stelloc_reconciliation_inconclusive 0/,
+  );
 });

@@ -34,8 +34,11 @@ export function startReconciliationSchedule(
       monitor.beginReconciliationCycle();
       if (vaults.rows.length === 0) {
         monitor.recordReconciliation("inconclusive");
-        await monitor.recordDependencyFailure("security", "vault_reconciliation",
-          new Error("No assigned vaults can be reconciled"));
+        await monitor.recordDependencyFailure(
+          "security",
+          "vault_reconciliation",
+          new Error("No assigned vaults can be reconciled"),
+        );
       }
       for (const vault of vaults.rows) {
         if (!active) return;

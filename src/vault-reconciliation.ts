@@ -97,9 +97,13 @@ export class VaultReconciler {
         throw new Error("Invalid latest ledger");
     } catch {
       const inconclusive: ReconciliationResult = {
-        id: randomUUID(), organizationId, contractId,
-        latestLedger: 0, indexedLedger: snapshot.indexedLedger,
-        status: "inconclusive", findings: [],
+        id: randomUUID(),
+        organizationId,
+        contractId,
+        latestLedger: 0,
+        indexedLedger: snapshot.indexedLedger,
+        status: "inconclusive",
+        findings: [],
         checkedAt: new Date().toISOString(),
         reason: "Could not verify authoritative Stellar ledger or network",
       };

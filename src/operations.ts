@@ -96,11 +96,15 @@ export class OperationalMonitor {
       Math.floor(this.now().getTime() / 1000),
     );
     if (status === "mismatch")
-      this.indexerGauges.set("reconciliation_mismatches",
-        (this.indexerGauges.get("reconciliation_mismatches") ?? 0) + 1);
+      this.indexerGauges.set(
+        "reconciliation_mismatches",
+        (this.indexerGauges.get("reconciliation_mismatches") ?? 0) + 1,
+      );
     if (status === "inconclusive")
-      this.indexerGauges.set("reconciliation_inconclusive",
-        (this.indexerGauges.get("reconciliation_inconclusive") ?? 0) + 1);
+      this.indexerGauges.set(
+        "reconciliation_inconclusive",
+        (this.indexerGauges.get("reconciliation_inconclusive") ?? 0) + 1,
+      );
   }
 
   public recordTransactionState(state: "pending" | "success" | "failed") {
