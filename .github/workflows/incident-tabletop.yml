@@ -1,0 +1,30 @@
+name: Incident response tabletop evidence
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exercise:
+    name: Exercise four incidents and capture sanitized evidence
+    runs-on: ubuntu-latest
+    environment: incident-approval
+    env:
+      STELLOC_INCIDENT_OWNERS_JSON: ${{ secrets.STELLOC_INCIDENT_OWNERS_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Require named owners and record synthetic exercise proof
+        shell: bash
+        run: |
+          test -n "$STELLOC_INCIDENT_OWNERS_JSON"
+          npm run incident:tabletop -- "$RUNNER_TEMP/stelloc-incident-tabletop.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: incident-tabletop-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/stelloc-incident-tabletop.json
+          retention-days: 90
+          if-no-files-found: error
