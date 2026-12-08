@@ -60,12 +60,12 @@ test("verify live Testnet contract allocation and payment events", async () => {
     const eventPage = await server.getEvents({
       startLedger: ledger!,
       filters: [{ type: "contract", contractIds: [contractId!] }],
-      pagination: { limit: 100 },
+      limit: 100,
     });
     const matched = eventPage.events.find((event) => {
       const item = event as unknown as {
         txHash?: string;
-        contractId?: string;
+        contractId?: string | { contractId?: () => string };
         topic?: unknown[];
         topics?: unknown[];
       };
@@ -78,9 +78,13 @@ test("verify live Testnet contract allocation and payment events", async () => {
       } catch {
         return false;
       }
+      const observedContractId =
+        typeof item.contractId === "string"
+          ? item.contractId
+          : item.contractId?.contractId?.();
       return (
         item.txHash === hashes[i] &&
-        item.contractId === contractId &&
+        observedContractId === contractId &&
         topicName === expectedTopic
       );
     });
