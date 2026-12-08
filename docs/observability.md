@@ -9,10 +9,10 @@ monitoring network. Publish the following Prometheus-backed panels:
   `sum(rate(stelloc_http_responses_total[5m])) by (route,status_class)`
 - Error ratio (5xx relative to all response classes):
   `sum(rate(stelloc_http_responses_total{status_class="5xx"}[5m])) /
-  clamp_min(sum(rate(stelloc_http_responses_total[5m])), 0.0001)`
+clamp_min(sum(rate(stelloc_http_responses_total[5m])), 0.0001)`
 - Request latency:
   `rate(stelloc_http_duration_seconds_sum[5m]) /
-  clamp_min(rate(stelloc_http_duration_seconds_count[5m]), 0.0001)`
+clamp_min(rate(stelloc_http_duration_seconds_count[5m]), 0.0001)`
 - `stelloc_indexer_lag_seconds`, observed transaction-state counters,
   `stelloc_dependency_failures_total` and
   `stelloc_abuse_events_total`.
@@ -38,13 +38,13 @@ span alone is not an end-to-end distributed trace.
 
 ## Alerts and runbooks
 
-| Signal | Suggested threshold | Owner | Runbook |
-| --- | --- | --- | --- |
-| HTTP 5xx | >2% for 5 min | Platform on-call | [Operations](operations-runbook.md) |
-| Indexer lag | Above agreed Testnet target | Indexer on-call | [Operations](operations-runbook.md) |
-| Transaction failed | Sustained increase | Treasury on-call | [Operations](operations-runbook.md) |
-| Abuse | Burst of rate-limit/origin denies | Security on-call | [Operations](operations-runbook.md) |
-| Alert delivery | Any failure | Platform on-call | [Operations](operations-runbook.md) |
+| Signal             | Suggested threshold               | Owner            | Runbook                             |
+| ------------------ | --------------------------------- | ---------------- | ----------------------------------- |
+| HTTP 5xx           | >2% for 5 min                     | Platform on-call | [Operations](operations-runbook.md) |
+| Indexer lag        | Above agreed Testnet target       | Indexer on-call  | [Operations](operations-runbook.md) |
+| Transaction failed | Sustained increase                | Treasury on-call | [Operations](operations-runbook.md) |
+| Abuse              | Burst of rate-limit/origin denies | Security on-call | [Operations](operations-runbook.md) |
+| Alert delivery     | Any failure                       | Platform on-call | [Operations](operations-runbook.md) |
 
 The thresholds and named owners must be configured and tested in the
 actual monitoring platform. The repo cannot assert that alert rules

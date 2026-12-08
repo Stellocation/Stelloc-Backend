@@ -67,13 +67,24 @@ test("exports operational latency, transaction state and indexer metrics", () =>
   assert.match(metrics, /stelloc_http_duration_seconds_count.* 1/);
   assert.match(metrics, /stelloc_transaction_states_total.*pending.* 1/);
   assert.match(metrics, /stelloc_indexer_lag_seconds 7/);
-  assert.match(metrics, /stelloc_abuse_events_total.*financial.*rate_limited.* 1/);
+  assert.match(
+    metrics,
+    /stelloc_abuse_events_total.*financial.*rate_limited.* 1/,
+  );
 });
 
 test("security alerts do not include raw error details", async () => {
   const alerts: OperationalAlert[] = [];
-  const monitor = new OperationalMonitor({ alertSink: async (alert) => { alerts.push(alert); } });
-  await monitor.recordDependencyFailure("security", "rate_limit", new Error("Bearer secret-token"));
+  const monitor = new OperationalMonitor({
+    alertSink: async (alert) => {
+      alerts.push(alert);
+    },
+  });
+  await monitor.recordDependencyFailure(
+    "security",
+    "rate_limit",
+    new Error("Bearer secret-token"),
+  );
   assert.equal(alerts.length, 1);
   assert.doesNotMatch(JSON.stringify(alerts), /secret-token/);
 });

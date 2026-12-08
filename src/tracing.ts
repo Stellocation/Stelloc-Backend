@@ -23,7 +23,9 @@ export interface CompletedTrace {
 export type TraceExporter = (span: CompletedTrace) => Promise<void>;
 
 export function startTrace(inbound?: string): TraceContext {
-  const match = /^00-([a-f0-9]{32})-([a-f0-9]{16})-([a-f0-9]{2})$/i.exec(inbound ?? "");
+  const match = /^00-([a-f0-9]{32})-([a-f0-9]{16})-([a-f0-9]{2})$/i.exec(
+    inbound ?? "",
+  );
   const valid = match && !/^0+$/.test(match[1]!) && !/^0+$/.test(match[2]!);
   return {
     traceId: valid ? match[1]!.toLowerCase() : randomBytes(16).toString("hex"),
@@ -50,7 +52,10 @@ export function finishTrace(
     spanId: trace.spanId,
     ...(trace.parentSpanId ? { parentSpanId: trace.parentSpanId } : {}),
     startUnixNano: trace.startUnixNano.toString(),
-    endUnixNano: (trace.startUnixNano + (process.hrtime.bigint() - trace.started)).toString(),
+    endUnixNano: (
+      trace.startUnixNano +
+      (process.hrtime.bigint() - trace.started)
+    ).toString(),
     method,
     route,
     statusCode,
@@ -66,27 +71,45 @@ export function createOtlpExporter(
     const attributes = [
       { key: "http.request.method", value: { stringValue: span.method } },
       { key: "http.route", value: { stringValue: span.route } },
-      { key: "http.response.status_code", value: { intValue: String(span.statusCode) } },
+      {
+        key: "http.response.status_code",
+        value: { intValue: String(span.statusCode) },
+      },
       { key: "stelloc.request_id", value: { stringValue: span.requestId } },
     ];
     const payload = {
-      resourceSpans: [{
-        resource: { attributes: [{ key: "service.name", value: { stringValue: "stelloc-backend" } }] },
-        scopeSpans: [{
-          scope: { name: "stelloc-backend.http", version: "1" },
-          spans: [{
-            traceId: span.traceId,
-            spanId: span.spanId,
-            ...(span.parentSpanId ? { parentSpanId: span.parentSpanId } : {}),
-            name: span.method + " " + span.route,
-            kind: 2,
-            startTimeUnixNano: span.startUnixNano,
-            endTimeUnixNano: span.endUnixNano,
-            attributes,
-            status: { code: span.statusCode >= 500 ? 2 : 1 },
-          }],
-        }],
-      }],
+      resourceSpans: [
+        {
+          resource: {
+            attributes: [
+              {
+                key: "service.name",
+                value: { stringValue: "stelloc-backend" },
+              },
+            ],
+          },
+          scopeSpans: [
+            {
+              scope: { name: "stelloc-backend.http", version: "1" },
+              spans: [
+                {
+                  traceId: span.traceId,
+                  spanId: span.spanId,
+                  ...(span.parentSpanId
+                    ? { parentSpanId: span.parentSpanId }
+                    : {}),
+                  name: span.method + " " + span.route,
+                  kind: 2,
+                  startTimeUnixNano: span.startUnixNano,
+                  endTimeUnixNano: span.endUnixNano,
+                  attributes,
+                  status: { code: span.statusCode >= 500 ? 2 : 1 },
+                },
+              ],
+            },
+          ],
+        },
+      ],
     };
     const response = await fetch(endpoint, {
       method: "POST",
@@ -97,6 +120,7 @@ export function createOtlpExporter(
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(2_000),
     });
-    if (!response.ok) throw new Error("OTLP collector did not accept the trace");
+    if (!response.ok)
+      throw new Error("OTLP collector did not accept the trace");
   };
 }

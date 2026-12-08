@@ -56,8 +56,10 @@ export class OrganizationAdministrationService {
         payload: { role },
       });
       await this.audit?.append({
-        organizationId: principal.organizationId, actorMemberId: principal.memberId,
-        eventType: "role_granted", data: { targetMemberId: memberId, role },
+        organizationId: principal.organizationId,
+        actorMemberId: principal.memberId,
+        eventType: "role_granted",
+        data: { targetMemberId: memberId, role },
       });
     } else {
       await this.store.grantMemberRole(memberId, role);

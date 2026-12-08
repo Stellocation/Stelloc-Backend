@@ -1,14 +1,14 @@
 # Incident response, escalation and customer notices
 
-Contact names and private numbers belong in the access-controlled incident roster. Before a release, provide five *named individuals* covering platform on-call, security, incident commander, treasury, and communications. Validate backup coverage and an actual phone/pager drill; don't commit real personal contacts.
+Contact names and private numbers belong in the access-controlled incident roster. Before a release, provide five _named individuals_ covering platform on-call, security, incident commander, treasury, and communications. Validate backup coverage and an actual phone/pager drill; don't commit real personal contacts.
 
-| Scenario | Severity | Immediate containment | Recovery gate |
-| --- | --- | --- | --- |
-| RPC or indexer unavailable | SEV-2 | Pause affected transactions, disable retries of ambiguous signed envelopes, preserve hashes and indexer cursor | Alternate RPC verified on correct network, indexer caught up, treasury state reconciled |
-| PostgreSQL outage | SEV-2 | Stop transaction preparation, preserve logs, open incident bridge, do not bypass tenant checks | Readiness healthy, restore rehearsed, audit checksums intact |
-| Suspected breach or leaked credentials | SEV-1 | Revoke wallet sessions/tokens, quarantine compromised services, rotate credentials, preserve immutable evidence, notify security/legal | Forensic signoff, tested recovery, legal notification assessment |
-| Suspicious payment | SEV-1 | Freeze new payment preparation and approval, preserve transaction hash and signer evidence; NEVER resubmit uncertain XDR | Independent treasury/security verification and chain evidence |
-| Bad deployment/migration | SEV-2 | Stop promotion, roll back application to approved artifact, do not destroy migrated data | Restore validation and compatible migrations; new approved release |
+| Scenario                               | Severity | Immediate containment                                                                                                                  | Recovery gate                                                                           |
+| -------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| RPC or indexer unavailable             | SEV-2    | Pause affected transactions, disable retries of ambiguous signed envelopes, preserve hashes and indexer cursor                         | Alternate RPC verified on correct network, indexer caught up, treasury state reconciled |
+| PostgreSQL outage                      | SEV-2    | Stop transaction preparation, preserve logs, open incident bridge, do not bypass tenant checks                                         | Readiness healthy, restore rehearsed, audit checksums intact                            |
+| Suspected breach or leaked credentials | SEV-1    | Revoke wallet sessions/tokens, quarantine compromised services, rotate credentials, preserve immutable evidence, notify security/legal | Forensic signoff, tested recovery, legal notification assessment                        |
+| Suspicious payment                     | SEV-1    | Freeze new payment preparation and approval, preserve transaction hash and signer evidence; NEVER resubmit uncertain XDR               | Independent treasury/security verification and chain evidence                           |
+| Bad deployment/migration               | SEV-2    | Stop promotion, roll back application to approved artifact, do not destroy migrated data                                               | Restore validation and compatible migrations; new approved release                      |
 
 ## Response sequence
 

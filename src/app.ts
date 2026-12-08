@@ -5,8 +5,17 @@ import Fastify, {
   type FastifyRequest,
 } from "fastify";
 import { z } from "zod";
-import { finishTrace, startTrace, traceparent, type TraceContext, type TraceExporter } from "./tracing.js";
-import { registerReliabilityRoutes, type ReliabilityServices } from "./reliability-routes.js";
+import {
+  finishTrace,
+  startTrace,
+  traceparent,
+  type TraceContext,
+  type TraceExporter,
+} from "./tracing.js";
+import {
+  registerReliabilityRoutes,
+  type ReliabilityServices,
+} from "./reliability-routes.js";
 import {
   AccessControl,
   AccessControlError,
@@ -174,7 +183,8 @@ export function buildApp(
   const app = Fastify({
     bodyLimit: 100_000,
     trustProxy: config.STELLOC_TRUST_PROXY_HOPS
-      ? (_address: string, hop: number) => hop < config.STELLOC_TRUST_PROXY_HOPS!
+      ? (_address: string, hop: number) =>
+          hop < config.STELLOC_TRUST_PROXY_HOPS!
       : false,
     logger: {
       level: config.LOG_LEVEL,
@@ -224,7 +234,9 @@ export function buildApp(
   app.addHook("onRequest", async (request, reply) => {
     requestStarted.set(request, performance.now());
     const inputTrace = request.headers.traceparent;
-    const trace = startTrace(typeof inputTrace === "string" ? inputTrace : undefined);
+    const trace = startTrace(
+      typeof inputTrace === "string" ? inputTrace : undefined,
+    );
     traces.set(request, trace);
     reply.header("traceparent", traceparent(trace));
     reply.header("X-Request-Id", request.id);
@@ -232,18 +244,41 @@ export function buildApp(
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("X-Frame-Options", "DENY");
     reply.header("Referrer-Policy", "no-referrer");
-    reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-    if (config.NODE_ENV === "production") reply.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    reply.header(
+      "Permissions-Policy",
+      "camera=(), microphone=(), geolocation=()",
+    );
+    if (config.NODE_ENV === "production")
+      reply.header(
+        "Strict-Transport-Security",
+        "max-age=31536000; includeSubDomains",
+      );
     reply.header(
       "Content-Security-Policy",
       "default-src 'none'; frame-ancestors 'none'",
     );
-    if (config.NODE_ENV === "production" && request.url.startsWith("/v1/") && request.protocol !== "https")
-      return reply.status(426).send({ error: { code: "HTTPS_REQUIRED", message: "Use HTTPS", requestId: request.id } });
+    if (
+      config.NODE_ENV === "production" &&
+      request.url.startsWith("/v1/") &&
+      request.protocol !== "https"
+    )
+      return reply
+        .status(426)
+        .send({
+          error: {
+            code: "HTTPS_REQUIRED",
+            message: "Use HTTPS",
+            requestId: request.id,
+          },
+        });
     const origin = request.headers.origin;
     if (origin && !allowedOrigins.has(origin)) {
       operationalMonitor.recordAbuse("origin", "blocked");
-      void operationalMonitor.recordDependencyFailure("security", "blocked_origin", "Rejected suspicious origin");
+      void operationalMonitor.recordDependencyFailure(
+        "security",
+        "blocked_origin",
+        "Rejected suspicious origin",
+      );
       return reply.status(403).send({
         error: {
           code: "ORIGIN_FORBIDDEN",
@@ -259,7 +294,10 @@ export function buildApp(
     if (request.method === "OPTIONS" && request.url.startsWith("/v1/"))
       return reply
         .status(204)
-        .header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+        .header(
+          "Access-Control-Allow-Methods",
+          "GET, POST, PATCH, DELETE, OPTIONS",
+        )
         .header(
           "Access-Control-Allow-Headers",
           "Authorization, Content-Type, Idempotency-Key, X-Stelloc-Organization-Id",
@@ -324,7 +362,11 @@ export function buildApp(
       );
       if (!result.allowed) {
         operationalMonitor.recordAbuse(category, "rate_limited");
-        void operationalMonitor.recordDependencyFailure("security", "rate_limit", "Rejected abusive request");
+        void operationalMonitor.recordDependencyFailure(
+          "security",
+          "rate_limit",
+          "Rejected abusive request",
+        );
         return reply
           .status(429)
           .header("Retry-After", String(result.retryAfter))
@@ -340,11 +382,28 @@ export function buildApp(
   });
   app.addHook("onResponse", async (request, reply) => {
     const route = request.routeOptions.url ?? "unmatched";
-    operationalMonitor.recordHttpResponse(request.method, route, reply.statusCode);
-    operationalMonitor.recordHttpLatency(request.method, route, performance.now() - (requestStarted.get(request) ?? performance.now()));
+    operationalMonitor.recordHttpResponse(
+      request.method,
+      route,
+      reply.statusCode,
+    );
+    operationalMonitor.recordHttpLatency(
+      request.method,
+      route,
+      performance.now() - (requestStarted.get(request) ?? performance.now()),
+    );
     const trace = traces.get(request);
     if (trace && dependencies.traceExporter)
-      void dependencies.traceExporter(finishTrace(trace, request.method, route, reply.statusCode, request.id))
+      void dependencies
+        .traceExporter(
+          finishTrace(
+            trace,
+            request.method,
+            route,
+            reply.statusCode,
+            request.id,
+          ),
+        )
         .catch(() => request.log.warn("OTLP trace export unavailable"));
   });
   const principals = new WeakMap<FastifyRequest, AuthenticatedPrincipal>();
@@ -382,25 +441,34 @@ export function buildApp(
   if (dependencies.compliance)
     app.addHook("preHandler", async (request, reply) => {
       const path = request.url.split("?")[0];
-      if (request.method !== "POST" || ![
-        "/v1/payment-approvals/authorize",
-        "/v1/vault/transactions",
-        "/v1/vault/transactions/submit",
-      ].includes(path ?? "")) return;
+      if (
+        request.method !== "POST" ||
+        ![
+          "/v1/payment-approvals/authorize",
+          "/v1/vault/transactions",
+          "/v1/vault/transactions/submit",
+        ].includes(path ?? "")
+      )
+        return;
       const principal = principals.get(request);
-      if (!principal) return reply.status(401).send({
-        error: {
-          code: "AUTHENTICATION_REQUIRED",
-          message: "Authenticated organization member required",
-          requestId: request.id,
-        },
-      });
+      if (!principal)
+        return reply.status(401).send({
+          error: {
+            code: "AUTHENTICATION_REQUIRED",
+            message: "Authenticated organization member required",
+            requestId: request.id,
+          },
+        });
       try {
         await dependencies.compliance!.requireAllowed(principal);
       } catch (error) {
         if (error instanceof ComplianceError)
           return reply.status(error.statusCode).send({
-            error: { code: error.code, message: error.message, requestId: request.id },
+            error: {
+              code: error.code,
+              message: error.message,
+              requestId: request.id,
+            },
           });
         throw error;
       }
@@ -482,7 +550,9 @@ export function buildApp(
   app.get("/health", async () => ({
     status: "ok",
     service: "stelloc-backend",
-    ...(config.NODE_ENV === "production" ? {} : { environment: config.NODE_ENV }),
+    ...(config.NODE_ENV === "production"
+      ? {}
+      : { environment: config.NODE_ENV }),
   }));
   app.get("/policy", async () =>
     publicReleasePolicy(
@@ -1027,8 +1097,16 @@ export function buildApp(
         "prepare-" + parsed.data.action,
         parsed.data,
         async () => {
-          const prepared = await dependencies.vaultTransactions!.prepare(parsed.data as VaultTransactionRequest, principal.organizationId);
-          await dependencies.immutableAudit?.append({ organizationId: principal.organizationId, actorMemberId: principal.memberId, eventType: "transaction_prepared", data: { action: parsed.data.action, requestId: request.id } });
+          const prepared = await dependencies.vaultTransactions!.prepare(
+            parsed.data as VaultTransactionRequest,
+            principal.organizationId,
+          );
+          await dependencies.immutableAudit?.append({
+            organizationId: principal.organizationId,
+            actorMemberId: principal.memberId,
+            eventType: "transaction_prepared",
+            data: { action: parsed.data.action, requestId: request.id },
+          });
           return prepared;
         },
       );
@@ -1105,8 +1183,18 @@ export function buildApp(
               principal.organizationId,
               member.stellarAddress,
             );
-          await dependencies.immutableAudit?.append({ organizationId: principal.organizationId, actorMemberId: principal.memberId, eventType: "transaction_submitted", data: { transactionHash: submitted.transactionHash, submissionStatus: submitted.submissionStatus } });
-          operationalMonitor.recordTransactionState(submitted.confirmationState);
+          await dependencies.immutableAudit?.append({
+            organizationId: principal.organizationId,
+            actorMemberId: principal.memberId,
+            eventType: "transaction_submitted",
+            data: {
+              transactionHash: submitted.transactionHash,
+              submissionStatus: submitted.submissionStatus,
+            },
+          });
+          operationalMonitor.recordTransactionState(
+            submitted.confirmationState,
+          );
           return { ...submitted, idempotencyKey: idempotencyKey.data };
         },
       );

@@ -16,7 +16,7 @@ This document covers issues #41–#45 for the Stelloc Backend. Operations remain
 - Each event carries `schemaVersion: 1` and is indexed by its immutable event ID. Event replay cannot duplicate records; conflicting data for an existing in-memory event ID is rejected.
 - PostgreSQL writes **events and cursor in one transaction**. A crash before commit replays the page; a crash after commit resumes from its cursor. The last indexed ledger is checkpointed, and progress/lag appear in `stelloc_indexer_events_total`, `stelloc_indexer_pages_total`, and `stelloc_indexer_lag_ledgers`.
 - If provider history retention has pruned the required cursor range, pause indexing, restore an appropriate archive/backfill source, and validate the ledger interval before advancing. Never skip a gap silently.
-- Event-derived notifications are enqueued *before* committing the cursor, using unique event delivery IDs to make replay idempotent.
+- Event-derived notifications are enqueued _before_ committing the cursor, using unique event delivery IDs to make replay idempotent.
 
 ## Durable transaction lifecycle (#43)
 
@@ -40,7 +40,7 @@ This document covers issues #41–#45 for the Stelloc Backend. Operations remain
 
 - `immutable_audit_records` is **append-only**: a database trigger rejects normal `UPDATE`/`DELETE`; application APIs expose no mutation method.
 - Each organisation's records are monotonically sequenced under a PostgreSQL advisory transaction lock. Each entry includes the SHA-256 digest of the previous record, and a canonical hash of its own data. Raw secrets, signed XDR and financial amounts are rejected from audit payload fields.
-- `GET /v1/audit/immutable/export` verifies the *entire tenant chain* before returning an HMAC-SHA256-signed evidence manifest. Admins and auditors see their organisation's full records; other assigned roles see only actions they performed. Non-members are rejected.
+- `GET /v1/audit/immutable/export` verifies the _entire tenant chain_ before returning an HMAC-SHA256-signed evidence manifest. Admins and auditors see their organisation's full records; other assigned roles see only actions they performed. Non-members are rejected.
 - Configure `STELLOC_AUDIT_SIGNING_KEY` to a random 32+ character secret (required in production). Store it in your secrets manager; rotate by maintaining a signed key-version inventory for archival verification. A shared HMAC key is an operator-verifiable seal, **not a public-key signature**.
 - Retention: follow the approved jurisdiction-specific record-retention policy. **Do not delete or rewrite chain rows in place.** Before archived partitions/records are retired, preserve an immutable signed export, chain head, signing-key version, scope, retention authorization, and restoration evidence. Maintain off-site backups and periodically compare export digests.
 - This is evidence of application events, not a replacement for Stellar ledger proofs or an external independently operated audit.

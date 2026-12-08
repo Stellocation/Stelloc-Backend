@@ -24,7 +24,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://stelloc_staging:${STAGING_POSTGRES_PASSWORD}@postgres:5432/stelloc_staging
-    command: ["npm","run","migrate"]
+    command: ["npm", "run", "migrate"]
     restart: "no"
     networks:
       - staging_private
