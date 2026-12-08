@@ -59,10 +59,17 @@ async function start(): Promise<void> {
         : new InMemoryWalletAuthStore(),
     );
     const accessControl = new AccessControl(config, walletAuth);
-    const compliance = databasePool ? new ComplianceService(databasePool, organizations, config) : undefined;
-    const privacy = databasePool ? new PrivacyService(databasePool, organizations,
-      config.STELLOC_ACCOUNT_RETENTION_DAYS ?? 365,
-      config.STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS ?? 2555) : undefined;
+    const compliance = databasePool
+      ? new ComplianceService(databasePool, organizations, config)
+      : undefined;
+    const privacy = databasePool
+      ? new PrivacyService(
+          databasePool,
+          organizations,
+          config.STELLOC_ACCOUNT_RETENTION_DAYS ?? 365,
+          config.STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS ?? 2555,
+        )
+      : undefined;
     const operationalMonitor = new OperationalMonitor({
       alertSink: config.STELLOC_ALERT_WEBHOOK_URL
         ? createWebhookAlertSink(config.STELLOC_ALERT_WEBHOOK_URL)

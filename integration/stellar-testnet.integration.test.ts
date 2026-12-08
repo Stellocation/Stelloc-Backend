@@ -18,18 +18,32 @@ test("verify live Testnet contract allocation and payment events", async () => {
   const contractId = process.env.STELLOC_VAULT_CONTRACT_ID;
   const hashes = names.map(([, key]) => process.env[key]);
   if (!url || !contractId || hashes.some((hash) => !hash)) {
-    throw new Error("Real Testnet RPC, contract ID and all four confirmed transaction hashes are required; skipped evidence is not a passing test");
+    throw new Error(
+      "Real Testnet RPC, contract ID and all four confirmed transaction hashes are required; skipped evidence is not a passing test",
+    );
   }
   if (!url.includes("testnet"))
     throw new Error("Live evidence must use a Testnet RPC endpoint");
   const server = new rpc.Server(url);
-  const verified: Array<{ action: string; hash: string; ledger: number; eventId: string | undefined }> = [];
+  const verified: Array<{
+    action: string;
+    hash: string;
+    ledger: number;
+    eventId: string | undefined;
+  }> = [];
   for (let i = 0; i < names.length; i += 1) {
     const [expectedEvent] = names[i]!;
     const result = await server.getTransaction(hashes[i]!);
-    assert.equal(result.status, "SUCCESS", expectedEvent + " must be confirmed");
+    assert.equal(
+      result.status,
+      "SUCCESS",
+      expectedEvent + " must be confirmed",
+    );
     const ledger = (result as unknown as { ledger?: number }).ledger;
-    assert.ok(ledger && ledger > 0, "Confirmed transaction must report a ledger");
+    assert.ok(
+      ledger && ledger > 0,
+      "Confirmed transaction must report a ledger",
+    );
     const events = await server.getEvents({
       startLedger: ledger!,
       filters: [{ type: "contract", contractIds: [contractId!] }],
@@ -37,18 +51,30 @@ test("verify live Testnet contract allocation and payment events", async () => {
     });
     const matched = events.events.find((event) => {
       const item = event as unknown as {
-        txHash?: string; contractId?: string;
-        topic?: unknown[]; topics?: unknown[];
+        txHash?: string;
+        contractId?: string;
+        topic?: unknown[];
+        topics?: unknown[];
       };
       const topics = item.topic ?? item.topics ?? [];
       let topicName = "";
       try {
-        topicName = String(scValToNative(topics[0] as Parameters<typeof scValToNative>[0]));
-      } catch { return false; }
-      return item.txHash === hashes[i] && item.contractId === contractId &&
-        topicName === expectedEvent;
+        topicName = String(
+          scValToNative(topics[0] as Parameters<typeof scValToNative>[0]),
+        );
+      } catch {
+        return false;
+      }
+      return (
+        item.txHash === hashes[i] &&
+        item.contractId === contractId &&
+        topicName === expectedEvent
+      );
     });
-    assert.ok(matched, expectedEvent + " event missing for transaction " + hashes[i]);
+    assert.ok(
+      matched,
+      expectedEvent + " event missing for transaction " + hashes[i],
+    );
     verified.push({
       action: expectedEvent,
       hash: hashes[i]!,
@@ -57,6 +83,12 @@ test("verify live Testnet contract allocation and payment events", async () => {
     });
   }
   await mkdir("integration/artifacts", { recursive: true });
-  await writeFile("integration/artifacts/stellar-testnet-evidence.json",
-    JSON.stringify({ verifiedAt: new Date().toISOString(), contractId, verified }, null, 2));
+  await writeFile(
+    "integration/artifacts/stellar-testnet-evidence.json",
+    JSON.stringify(
+      { verifiedAt: new Date().toISOString(), contractId, verified },
+      null,
+      2,
+    ),
+  );
 });

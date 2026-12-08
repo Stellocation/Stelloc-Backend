@@ -397,7 +397,10 @@ test("compliance gate blocks financial operations before contacting Stellar RPC"
   };
   const compliance = {
     requireAllowed: async () => {
-      throw new ComplianceError("COMPLIANCE_ATTESTATION_REQUIRED", "Terms have not been accepted");
+      throw new ComplianceError(
+        "COMPLIANCE_ATTESTATION_REQUIRED",
+        "Terms have not been accepted",
+      );
     },
   } as unknown as ComplianceService;
   const app = buildApp(secured, {

@@ -37,8 +37,18 @@ const environmentSchema = z.object({
   STELLOC_ALERT_WEBHOOK_URL: z.string().url().optional(),
   STELLOC_RELEASE_POLICY_JSON: z.string().min(2).optional(),
   STELLOC_COMPLIANCE_ELIGIBILITY_JSON: z.string().min(2).optional(),
-  STELLOC_ACCOUNT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).optional(),
-  STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS: z.coerce.number().int().min(365).max(36500).optional(),
+  STELLOC_ACCOUNT_RETENTION_DAYS: z.coerce
+    .number()
+    .int()
+    .min(30)
+    .max(3650)
+    .optional(),
+  STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS: z.coerce
+    .number()
+    .int()
+    .min(365)
+    .max(36500)
+    .optional(),
   STELLOC_MAINNET_RELEASE_JSON: z.string().min(2).optional(),
   STELLOC_BACKEND_REVISION: z
     .string()
@@ -90,8 +100,13 @@ export function readConfig(
         throw error;
       }
     if (parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON) {
-      try { parseLegalEligibility(parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON); }
-      catch { throw new ConfigurationError(["STELLOC_COMPLIANCE_ELIGIBILITY_JSON: invalid eligibility manifest"]); }
+      try {
+        parseLegalEligibility(parsed.data.STELLOC_COMPLIANCE_ELIGIBILITY_JSON);
+      } catch {
+        throw new ConfigurationError([
+          "STELLOC_COMPLIANCE_ELIGIBILITY_JSON: invalid eligibility manifest",
+        ]);
+      }
     }
     if (parsed.data.NODE_ENV === "production" && !parsed.data.DATABASE_URL) {
       throw new ConfigurationError([

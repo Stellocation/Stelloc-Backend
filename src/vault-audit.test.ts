@@ -68,5 +68,8 @@ test("RPC event retrieval failure cannot advance the persisted audit cursor", as
   };
   const indexer = new VaultAuditIndexer(config, store, source);
   await assert.rejects(indexer.sync(), /temporarily unavailable/);
-  assert.equal(await store.getCursor(config.STELLOC_VAULT_CONTRACT_ID), undefined);
+  assert.equal(
+    await store.getCursor(config.STELLOC_VAULT_CONTRACT_ID),
+    undefined,
+  );
 });

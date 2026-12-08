@@ -209,7 +209,10 @@ export function buildApp(
     if (request.method === "OPTIONS" && request.url.startsWith("/v1/"))
       return reply
         .status(204)
-        .header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+        .header(
+          "Access-Control-Allow-Methods",
+          "GET, POST, PATCH, DELETE, OPTIONS",
+        )
         .header(
           "Access-Control-Allow-Headers",
           "Authorization, Content-Type, Idempotency-Key, X-Stelloc-Organization-Id",
@@ -280,20 +283,34 @@ export function buildApp(
   if (dependencies.compliance)
     app.addHook("preHandler", async (request, reply) => {
       const path = request.url.split("?")[0];
-      if (request.method !== "POST" || ![
-        "/v1/payment-approvals/authorize",
-        "/v1/vault/transactions",
-        "/v1/vault/transactions/submit",
-      ].includes(path!)) return;
+      if (
+        request.method !== "POST" ||
+        ![
+          "/v1/payment-approvals/authorize",
+          "/v1/vault/transactions",
+          "/v1/vault/transactions/submit",
+        ].includes(path!)
+      )
+        return;
       const principal = principals.get(request);
-      if (!principal) return reply.status(401).send({ error: {
-        code: "AUTHENTICATION_REQUIRED", requestId: request.id,
-      }});
-      try { await dependencies.compliance!.requireAllowed(principal); }
-      catch (error) {
-        if (error instanceof ComplianceError) return reply.status(error.statusCode).send({
-          error: { code: error.code, message: error.message, requestId: request.id },
+      if (!principal)
+        return reply.status(401).send({
+          error: {
+            code: "AUTHENTICATION_REQUIRED",
+            requestId: request.id,
+          },
         });
+      try {
+        await dependencies.compliance!.requireAllowed(principal);
+      } catch (error) {
+        if (error instanceof ComplianceError)
+          return reply.status(error.statusCode).send({
+            error: {
+              code: error.code,
+              message: error.message,
+              requestId: request.id,
+            },
+          });
         throw error;
       }
     });

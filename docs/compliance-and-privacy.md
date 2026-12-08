@@ -15,6 +15,7 @@ Never claim approval without an actual accountable legal owner and accessible ev
 Members may submit their own export/deletion request with POST /v1/privacy/requests and body {"type":"export"} or {"type":"delete"}. Administrators can GET /v1/privacy/requests and PATCH /v1/privacy/requests/:requestId with status, ownerMemberId and a completion evidenceUrl. Finalized cases are immutable; deletion cannot be marked completed until the member has actually been anonymized.
 
 Authenticated organization administrators may use:
+
 - GET /v1/privacy/export for scoped organization, membership, roles, authorities and administration audit history;
 - POST /v1/privacy/legal-holds with memberId and reason (minimum 10 characters);
 - POST /v1/privacy/legal-holds/:holdId/release to release a hold;

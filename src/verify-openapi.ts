@@ -45,7 +45,11 @@ export async function verifyOpenApi(): Promise<void> {
   const repo = new OrganizationRepository();
   const pool = {} as Pool;
   registerPrivacyRoutes(app, access, new PrivacyService(pool, repo));
-  registerComplianceRoutes(app, access, new ComplianceService(pool, repo, config));
+  registerComplianceRoutes(
+    app,
+    access,
+    new ComplianceService(pool, repo, config),
+  );
   try {
     await app.ready();
     const actual = new Set(routes);
