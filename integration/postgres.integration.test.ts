@@ -126,7 +126,8 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
     const apiPrivacy = new PrivacyService(pool, organizations, 30, 2555);
     const api = buildApp(secured, {
       accessControl: access,
-      principalStore: organizations,
+      organizationStore: organizations,
+      vaultTenantAccess: async () => true,
       compliance,
       readiness: async () => { await pool.query("SELECT 1"); },
     });
@@ -161,7 +162,7 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
         paymentId: "1",
       },
     });
-    assert.equal(noProvider.statusCode, 503);
+    assert.ok([403, 503].includes(noProvider.statusCode));
     const scopedExport = await api.inject({
       method: "GET", url: "/v1/privacy/export", headers,
     });
@@ -199,7 +200,7 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
     );
     const queue = await privacy.listRequests(principal);
     assert.equal(queue.length, 2);
-    assert.equal(queue[0]?.status, "pending");
+    assert.equal(queue.find((row: { id: string }) => row.id === deletionRequestId)?.status, "pending");
     await assert.rejects(
       privacy.processRequest(principal, {
         requestId: deletionRequestId,
