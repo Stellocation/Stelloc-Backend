@@ -262,15 +262,13 @@ export function buildApp(
       request.url.startsWith("/v1/") &&
       request.protocol !== "https"
     )
-      return reply
-        .status(426)
-        .send({
-          error: {
-            code: "HTTPS_REQUIRED",
-            message: "Use HTTPS",
-            requestId: request.id,
-          },
-        });
+      return reply.status(426).send({
+        error: {
+          code: "HTTPS_REQUIRED",
+          message: "Use HTTPS",
+          requestId: request.id,
+        },
+      });
     const origin = request.headers.origin;
     if (origin && !allowedOrigins.has(origin)) {
       operationalMonitor.recordAbuse("origin", "blocked");

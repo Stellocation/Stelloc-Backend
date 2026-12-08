@@ -349,9 +349,7 @@ export class VaultAuditIndexer {
     return { indexed: result.indexed, cursor: result.cursor };
   }
 
-  public async syncAll(
-    maxPages = 20,
-  ): Promise<{
+  public async syncAll(maxPages = 20): Promise<{
     indexed: number;
     cursor: string;
     pages: number;
