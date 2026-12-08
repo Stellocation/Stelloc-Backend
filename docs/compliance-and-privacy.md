@@ -12,6 +12,8 @@ Never claim approval without an actual accountable legal owner and accessible ev
 
 ## Privacy workflow
 
+Members may submit their own export/deletion request with POST /v1/privacy/requests and body {"type":"export"} or {"type":"delete"}. Administrators can GET /v1/privacy/requests and PATCH /v1/privacy/requests/:requestId with status, ownerMemberId and a completion evidenceUrl. Finalized cases are immutable; deletion cannot be marked completed until the member has actually been anonymized.
+
 Authenticated organization administrators may use:
 - GET /v1/privacy/export for scoped organization, membership, roles, authorities and administration audit history;
 - POST /v1/privacy/legal-holds with memberId and reason (minimum 10 characters);
@@ -21,7 +23,7 @@ Authenticated organization administrators may use:
 
 The response to /v1/privacy/export deliberately excludes the global blockchain and transaction-submission tables: those tables are not organization-linked yet, so exporting them would leak other tenants. Member IDs survive anonymization to preserve audit foreign keys, and chain data cannot be reversed or erased. A separate legal determination is required for handling identifying information in append-only financial records. Audit records, contract events and financial submissions are not automatically deleted.
 
-Set STELLOC_ACCOUNT_RETENTION_DAYS for private operation metadata (default 365) and STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS for the declared protected audit period (default 2555). The latter is an **audit-policy marker**, not a destructive cleanup job. Financial/audit deletion requires an approved policy with separate ownership and explicit transactional constraints. A legal or privacy owner should receive, verify, track and close each data-subject request; this software does not provide identity verification, notification or legal case-management on its own.
+Set STELLOC_ACCOUNT_RETENTION_DAYS for private operation metadata (default 365) and STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS for the declared protected audit period (default 2555). The latter is an **audit-policy marker**, not a destructive cleanup job. Financial/audit deletion requires an approved policy with separate ownership and explicit transactional constraints. The request queue assigns an organization-admin owner and records the request status and evidence. A legal/privacy owner must still verify identity and comply with notification obligations; the backend does not automate identity verification or legal decision-making.
 
 ## Database and CI
 

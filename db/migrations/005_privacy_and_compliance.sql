@@ -20,7 +20,7 @@ CREATE TABLE privacy_operations (
   organization_id UUID NOT NULL REFERENCES organizations(id),
   actor_member_id UUID NOT NULL REFERENCES members(id),
   subject_member_id UUID REFERENCES members(id),
-  operation TEXT NOT NULL CHECK (operation IN ('export', 'member_anonymized', 'hold_placed', 'hold_released', 'retention_executed')),
+  operation TEXT NOT NULL CHECK (operation IN ('export', 'member_anonymized', 'hold_placed', 'hold_released', 'retention_executed', 'request_submitted', 'request_updated')),
   evidence JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

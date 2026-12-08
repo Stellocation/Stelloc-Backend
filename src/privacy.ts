@@ -129,6 +129,75 @@ export class PrivacyService {
     finally { client.release(); }
   }
 
+
+  public async submitRequest(principal: AuthenticatedPrincipal, type: "export" | "delete"): Promise<string> {
+    const client = await this.pool.connect();
+    const id = randomUUID();
+    try {
+      await client.query("BEGIN");
+      await this.requireTenantMember(client, principal, principal.memberId);
+      await client.query(
+        "INSERT INTO privacy_requests (id,organization_id,subject_member_id,submitted_by,request_type) VALUES ($1,$2,$3,$3,$4)",
+        [id, principal.organizationId, principal.memberId, type],
+      );
+      await this.log(client, principal, "request_submitted", principal.memberId, { requestId: id, type });
+      await client.query("COMMIT");
+      return id;
+    } catch (error) { await client.query("ROLLBACK"); throw error; }
+    finally { client.release(); }
+  }
+
+  public async listRequests(principal: AuthenticatedPrincipal) {
+    await this.requireAdmin(principal);
+    const result = await this.pool.query(
+      "SELECT id, subject_member_id, request_type, status, owner_member_id, outcome_evidence_url, created_at, updated_at, closed_at FROM privacy_requests WHERE organization_id = $1 ORDER BY created_at, id",
+      [principal.organizationId],
+    );
+    return result.rows;
+  }
+
+  public async processRequest(principal: AuthenticatedPrincipal, input: {
+    requestId: string;
+    ownerMemberId: string;
+    status: "in_review" | "completed" | "rejected";
+    evidenceUrl?: string;
+  }): Promise<void> {
+    await this.requireAdmin(principal);
+    if (!await this.organizations.hasRole(input.ownerMemberId, "organization_admin"))
+      throw new PrivacyError("PRIVACY_OWNER_REQUIRED", "The assigned owner must be an organization administrator");
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await this.requireTenantMember(client, principal, input.ownerMemberId);
+      const existing = await client.query<{ subject_member_id: string; request_type: string; status: string }>(
+        "SELECT subject_member_id,request_type,status FROM privacy_requests WHERE id = $1 AND organization_id = $2 FOR UPDATE",
+        [input.requestId, principal.organizationId],
+      );
+      const request = existing.rows[0];
+      if (!request) throw new PrivacyError("PRIVACY_REQUEST_NOT_FOUND", "Request does not exist", 404);
+      if (request.status === "completed" || request.status === "rejected")
+        throw new PrivacyError("PRIVACY_REQUEST_FINALIZED", "Closed privacy requests cannot be modified", 409);
+      if (input.status === "completed" && !input.evidenceUrl)
+        throw new PrivacyError("PRIVACY_EVIDENCE_REQUIRED", "Completion requires an evidence URL", 400);
+      if (input.status === "completed" && request.request_type === "delete") {
+        const erased = await client.query(
+          "SELECT 1 FROM members WHERE id = $1 AND organization_id = $2 AND deleted_at IS NOT NULL",
+          [request.subject_member_id, principal.organizationId],
+        );
+        if (!erased.rowCount) throw new PrivacyError("DELETION_NOT_EXECUTED",
+          "The member must be anonymized before completing a deletion request", 409);
+      }
+      await client.query(
+        "UPDATE privacy_requests SET status = $3, owner_member_id = $4, outcome_evidence_url = $5, updated_at = NOW(), closed_at = CASE WHEN $3 IN ('completed','rejected') THEN NOW() ELSE NULL END WHERE id = $1 AND organization_id = $2",
+        [input.requestId, principal.organizationId, input.status, input.ownerMemberId, input.evidenceUrl ?? null],
+      );
+      await this.log(client, principal, "request_updated", request.subject_member_id,
+        { requestId: input.requestId, status: input.status, ownerMemberId: input.ownerMemberId, evidenceUrl: input.evidenceUrl ?? null });
+      await client.query("COMMIT");
+    } catch (error) { await client.query("ROLLBACK"); throw error; }
+    finally { client.release(); }
+  }
+
   public async runRetention(principal: AuthenticatedPrincipal): Promise<number> {
     await this.requireAdmin(principal);
     const client = await this.pool.connect();

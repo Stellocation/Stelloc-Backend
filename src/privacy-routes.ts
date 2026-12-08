@@ -22,6 +22,34 @@ export function registerPrivacyRoutes(app: FastifyInstance, access: AccessContro
     throw error;
   };
 
+
+  app.post("/v1/privacy/requests", async (request, reply) => {
+    const parsed = z.object({ type: z.enum(["export", "delete"]) }).strict().safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: { code: "INVALID_REQUEST", requestId: request.id } });
+    try {
+      const id = await service.submitRequest(principal(request), parsed.data.type);
+      return reply.status(201).send({ id, status: "pending" });
+    } catch (error) { return handle(error, request, reply); }
+  });
+  app.get("/v1/privacy/requests", async (request, reply) => {
+    try { return { requests: await service.listRequests(principal(request)) }; }
+    catch (error) { return handle(error, request, reply); }
+  });
+  app.patch("/v1/privacy/requests/:requestId", async (request, reply) => {
+    const params = z.object({ requestId: uuid }).safeParse(request.params);
+    const body = z.object({
+      ownerMemberId: uuid,
+      status: z.enum(["in_review", "completed", "rejected"]),
+      evidenceUrl: z.string().url().optional(),
+    }).strict().safeParse(request.body);
+    if (!params.success || !body.success)
+      return reply.status(400).send({ error: { code: "INVALID_REQUEST", requestId: request.id } });
+    try {
+      await service.processRequest(principal(request), { requestId: params.data.requestId, ...body.data });
+      return reply.status(204).send();
+    } catch (error) { return handle(error, request, reply); }
+  });
+
   app.get("/v1/privacy/export", async (request, reply) => {
     try {
       reply.header("Cache-Control", "no-store");
