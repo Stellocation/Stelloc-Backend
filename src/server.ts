@@ -4,6 +4,10 @@ import { Pool } from "pg";
 
 import { ApprovalAuthorizationService } from "./approval-authorization.js";
 import { AccessControl } from "./access-control.js";
+import { ComplianceService } from "./compliance.js";
+import { registerComplianceRoutes } from "./compliance-routes.js";
+import { PrivacyService } from "./privacy.js";
+import { registerPrivacyRoutes } from "./privacy-routes.js";
 import {
   InMemoryWalletAuthStore,
   PostgresWalletAuthStore,
@@ -54,6 +58,11 @@ async function start(): Promise<void> {
         ? new PostgresWalletAuthStore(databasePool)
         : new InMemoryWalletAuthStore(),
     );
+    const accessControl = new AccessControl(config, walletAuth);
+    const compliance = databasePool ? new ComplianceService(databasePool, organizations, config) : undefined;
+    const privacy = databasePool ? new PrivacyService(databasePool, organizations,
+      config.STELLOC_ACCOUNT_RETENTION_DAYS ?? 365,
+      config.STELLOC_FINANCIAL_AUDIT_RETENTION_DAYS ?? 2555) : undefined;
     const operationalMonitor = new OperationalMonitor({
       alertSink: config.STELLOC_ALERT_WEBHOOK_URL
         ? createWebhookAlertSink(config.STELLOC_ALERT_WEBHOOK_URL)
@@ -66,7 +75,8 @@ async function start(): Promise<void> {
             await databasePool.query("SELECT 1");
           }
         : undefined,
-      accessControl: new AccessControl(config, walletAuth),
+      accessControl,
+      compliance,
       walletAuth,
       organizationStore: organizations,
       vaultTenantAccess: async (organizationId, contractId) => {
@@ -89,6 +99,8 @@ async function start(): Promise<void> {
       vaultAuditIndexer: new VaultAuditIndexer(config, auditStore),
       vaultAuditStore: auditStore,
     });
+    if (privacy) registerPrivacyRoutes(app, accessControl, privacy);
+    if (compliance) registerComplianceRoutes(app, accessControl, compliance);
     if (databasePool) app.addHook("onClose", () => databasePool.end());
     await app.listen({ host: config.HOST, port: config.PORT });
   } catch (error) {

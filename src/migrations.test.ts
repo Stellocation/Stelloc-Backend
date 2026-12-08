@@ -11,5 +11,7 @@ test("discovers the complete ordered production migration set", async () => {
     "005_viewer_role.sql",
     "006_tenant_integrity_and_treasury.sql",
     "007_wallet_auth.sql",
+    "008_privacy_and_compliance.sql",
+    "009_privacy_requests.sql",
   ]);
 });
