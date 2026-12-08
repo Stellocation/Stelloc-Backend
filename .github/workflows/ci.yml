@@ -16,6 +16,25 @@ jobs:
           zricethezav/gitleaks:v8.18.4 detect --source=/repo --no-git
           --redact --exit-code 1
 
+  format-fix-artifact:
+    name: Generate Prettier formatting patch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format
+      - name: Capture formatted source tree
+        run: tar -czf formatted-source.tar.gz --exclude=node_modules --exclude=.git --exclude=formatted-source.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: formatted-source-tree
+          path: formatted-source.tar.gz
+          retention-days: 1
+
   format:
     name: Format (${{ matrix.os }})
     strategy:
