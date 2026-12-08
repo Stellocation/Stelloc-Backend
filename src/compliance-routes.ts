@@ -17,7 +17,7 @@ export function registerComplianceRoutes(app: FastifyInstance, access: AccessCon
       error: { code: "DISCLOSURE_ACCEPTANCE_REQUIRED", message: "All three disclosures must be accepted", requestId: request.id },
     });
     try {
-      const principal = access.authenticate(
+      const principal = await access.authenticate(
         request.headers.authorization,
         request.headers["x-stelloc-organization-id"] as string | undefined,
       );

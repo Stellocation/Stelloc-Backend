@@ -31,11 +31,11 @@ orgs.grantRole(actor, "organization_admin");
 test("rejects cross-tenant tokens before entering a protected workflow", () => {
   const access = new AccessControl({ ...config, STELLOC_ACCESS_TOKENS:
     JSON.stringify([{ token: "secret-test-token", organizationId: org, memberId: actor }]) });
-  assert.throws(() => access.authenticate("Bearer secret-test-token", randomUUID()),
+  await assert.rejects(() => access.authenticate("Bearer secret-test-token", randomUUID()),
     (error: unknown) => error instanceof AccessControlError && error.code === "TENANT_SCOPE_FORBIDDEN");
-  assert.throws(() => access.authenticate("Bearer incorrect-token", org),
+  await assert.rejects(() => access.authenticate("Bearer incorrect-token", org),
     (error: unknown) => error instanceof AccessControlError && error.code === "INVALID_ACCESS_TOKEN");
-  assert.deepEqual(access.authenticate("Bearer secret-test-token", org), principal);
+  assert.deepEqual(await access.authenticate("Bearer secret-test-token", org), principal);
 });
 
 test("rejects malformed and duplicate legal eligibility evidence", () => {

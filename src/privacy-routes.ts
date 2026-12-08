@@ -27,12 +27,12 @@ export function registerPrivacyRoutes(app: FastifyInstance, access: AccessContro
     const parsed = z.object({ type: z.enum(["export", "delete"]) }).strict().safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: { code: "INVALID_REQUEST", requestId: request.id } });
     try {
-      const id = await service.submitRequest(principal(request), parsed.data.type);
+      const id = await service.submitRequest(await principal(request), parsed.data.type);
       return reply.status(201).send({ id, status: "pending" });
     } catch (error) { return handle(error, request, reply); }
   });
   app.get("/v1/privacy/requests", async (request, reply) => {
-    try { return { requests: await service.listRequests(principal(request)) }; }
+    try { return { requests: await service.listRequests(await principal(request)) }; }
     catch (error) { return handle(error, request, reply); }
   });
   app.patch("/v1/privacy/requests/:requestId", async (request, reply) => {
@@ -45,7 +45,7 @@ export function registerPrivacyRoutes(app: FastifyInstance, access: AccessContro
     if (!params.success || !body.success)
       return reply.status(400).send({ error: { code: "INVALID_REQUEST", requestId: request.id } });
     try {
-      await service.processRequest(principal(request), { requestId: params.data.requestId, ...body.data });
+      await service.processRequest(await principal(request), { requestId: params.data.requestId, ...body.data });
       return reply.status(204).send();
     } catch (error) { return handle(error, request, reply); }
   });
@@ -53,14 +53,14 @@ export function registerPrivacyRoutes(app: FastifyInstance, access: AccessContro
   app.get("/v1/privacy/export", async (request, reply) => {
     try {
       reply.header("Cache-Control", "no-store");
-      return await service.exportOrganization(principal(request));
+      return await service.exportOrganization(await principal(request));
     } catch (error) { return handle(error, request, reply); }
   });
   app.post("/v1/privacy/members/:memberId/anonymize", async (request, reply) => {
     const parsed = memberParams.safeParse(request.params);
     if (!parsed.success) return reply.status(400).send({ error: { code: "INVALID_REQUEST", requestId: request.id } });
     try {
-      await service.anonymizeMember(principal(request), parsed.data.memberId);
+      await service.anonymizeMember(await principal(request), parsed.data.memberId);
       return reply.status(204).send();
     } catch (error) { return handle(error, request, reply); }
   });
@@ -68,7 +68,7 @@ export function registerPrivacyRoutes(app: FastifyInstance, access: AccessContro
     const parsed = holdBody.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: { code: "INVALID_REQUEST", requestId: request.id } });
     try {
-      const id = await service.addHold(principal(request), parsed.data.memberId, parsed.data.reason);
+      const id = await service.addHold(await principal(request), parsed.data.memberId, parsed.data.reason);
       return reply.status(201).send({ id });
     } catch (error) { return handle(error, request, reply); }
   });
@@ -76,13 +76,13 @@ export function registerPrivacyRoutes(app: FastifyInstance, access: AccessContro
     const parsed = holdParams.safeParse(request.params);
     if (!parsed.success) return reply.status(400).send({ error: { code: "INVALID_REQUEST", requestId: request.id } });
     try {
-      await service.releaseHold(principal(request), parsed.data.holdId);
+      await service.releaseHold(await principal(request), parsed.data.holdId);
       return reply.status(204).send();
     } catch (error) { return handle(error, request, reply); }
   });
   app.post("/v1/privacy/retention/run", async (request, reply) => {
     try {
-      return { purgedPrivacyOperations: await service.runRetention(principal(request)) };
+      return { purgedPrivacyOperations: await service.runRetention(await principal(request)) };
     } catch (error) { return handle(error, request, reply); }
   });
 }
