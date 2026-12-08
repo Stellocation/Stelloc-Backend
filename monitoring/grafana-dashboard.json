@@ -2,11 +2,7 @@
   "id": null,
   "uid": "stelloc-release-slos",
   "title": "Stelloc Release SLOs",
-  "tags": [
-    "stelloc",
-    "reliability",
-    "slo"
-  ],
+  "tags": ["stelloc", "reliability", "slo"],
   "timezone": "utc",
   "schemaVersion": 39,
   "version": 1,
