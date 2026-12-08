@@ -5,6 +5,10 @@ import test from "node:test";
 import { Pool } from "pg";
 
 import { ComplianceError, ComplianceService } from "../src/compliance.js";
+import { AccessControl } from "../src/access-control.js";
+import { buildApp } from "../src/app.js";
+import { registerComplianceRoutes } from "../src/compliance-routes.js";
+import { registerPrivacyRoutes } from "../src/privacy-routes.js";
 import { applyMigrations, requiredMigrations, verifyMigrations } from "../src/migrations.js";
 import { PostgresOrganizationRepository } from "../src/organizations.js";
 import { PrivacyError, PrivacyService } from "../src/privacy.js";
@@ -111,9 +115,69 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
       compliance.accept(principal, { termsAccepted: true, privacyAccepted: false, nonCustodialAccepted: true }),
       (error: unknown) => error instanceof ComplianceError && error.code === "DISCLOSURE_ACCEPTANCE_REQUIRED",
     );
-    await compliance.accept(principal, {
-      termsAccepted: true, privacyAccepted: true, nonCustodialAccepted: true,
+    const secured = {
+      ...config,
+      STELLOC_ACCESS_TOKENS: JSON.stringify([
+        { organizationId, memberId: adminId, token: "integration-admin-token" },
+        { organizationId, memberId: subjectId, token: "integration-subject-token" },
+      ]),
+    };
+    const access = new AccessControl(secured);
+    const apiPrivacy = new PrivacyService(pool, organizations, 30, 2555);
+    const api = buildApp(secured, {
+      accessControl: access,
+      principalStore: organizations,
+      compliance,
+      readiness: async () => { await pool.query("SELECT 1"); },
     });
+    registerComplianceRoutes(api, access, compliance);
+    registerPrivacyRoutes(api, access, apiPrivacy);
+    const headers = {
+      authorization: "Bearer integration-admin-token",
+      "x-stelloc-organization-id": organizationId,
+    };
+    const blocked = await api.inject({
+      method: "POST", url: "/v1/vault/transactions", headers,
+      payload: {
+        action: "approve-payment",
+        sourceAccount: "GB6EJKARUFK3MOVF76LFGPM26TZVH5T5AAXK6Q2PHTZADLHRCB74D5HJ",
+        paymentId: "1",
+      },
+    });
+    assert.equal(blocked.statusCode, 403);
+    assert.equal(blocked.json().error.code, "COMPLIANCE_ATTESTATION_REQUIRED");
+    const consent = await api.inject({
+      method: "POST", url: "/v1/compliance/accept", headers,
+      payload: {
+        termsAccepted: true, privacyAccepted: true, nonCustodialAccepted: true,
+      },
+    });
+    assert.equal(consent.statusCode, 201);
+    const noProvider = await api.inject({
+      method: "POST", url: "/v1/vault/transactions", headers,
+      payload: {
+        action: "approve-payment",
+        sourceAccount: "GB6EJKARUFK3MOVF76LFGPM26TZVH5T5AAXK6Q2PHTZADLHRCB74D5HJ",
+        paymentId: "1",
+      },
+    });
+    assert.equal(noProvider.statusCode, 503);
+    const scopedExport = await api.inject({
+      method: "GET", url: "/v1/privacy/export", headers,
+    });
+    assert.equal(scopedExport.statusCode, 200);
+    assert.equal(scopedExport.json().members.length, 2);
+    assert.equal(scopedExport.headers["cache-control"], "no-store");
+    const requestSubmitted = await api.inject({
+      method: "POST", url: "/v1/privacy/requests",
+      headers: {
+        authorization: "Bearer integration-subject-token",
+        "x-stelloc-organization-id": organizationId,
+      },
+      payload: { type: "export" },
+    });
+    assert.equal(requestSubmitted.statusCode, 201);
+    await api.close();
     await compliance.requireAllowed(principal);
     assert.equal((await pool.query("SELECT 1 FROM compliance_evidence_events")).rowCount, 1);
     const revised = new ComplianceService(pool, organizations, {
@@ -125,7 +189,7 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
     const privacy = new PrivacyService(pool, organizations, 30, 2555);
     const exportBefore = await privacy.exportOrganization(principal);
     assert.equal(exportBefore.members.length, 2);
-    assert.equal((await pool.query("SELECT 1 FROM privacy_operations WHERE operation = 'export'")).rowCount, 1);
+    assert.ok((await pool.query("SELECT 1 FROM privacy_operations WHERE operation = 'export'")).rowCount! >= 2);
     assert.ok(exportBefore.members.every((member: { organization_id: string }) =>
       member.organization_id === organizationId));
     assert.deepEqual(exportBefore.excluded,
@@ -134,7 +198,7 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
       { organizationId, memberId: subjectId }, "delete",
     );
     const queue = await privacy.listRequests(principal);
-    assert.equal(queue.length, 1);
+    assert.equal(queue.length, 2);
     assert.equal(queue[0]?.status, "pending");
     await assert.rejects(
       privacy.processRequest(principal, {
@@ -162,7 +226,7 @@ test("PostgreSQL migrations, tenant constraints, privacy and compliance execute 
       evidenceUrl: "https://example.org/proof-of-erasure",
     });
     const completed = await privacy.listRequests(principal);
-    assert.equal(completed[0]?.status, "completed");
+    assert.equal(completed.find((item: { id: string }) => item.id === deletionRequestId)?.status, "completed");
     await assert.rejects(
       privacy.processRequest(principal, {
         requestId: deletionRequestId,
