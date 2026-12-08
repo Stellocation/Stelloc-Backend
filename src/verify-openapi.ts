@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { buildApp } from "./app.js";
+import { registerPrivacyRoutes } from "./privacy-routes.js";
+import { registerComplianceRoutes } from "./compliance-routes.js";
+import { PrivacyService } from "./privacy.js";
+import { ComplianceService } from "./compliance.js";
+import { OrganizationRepository } from "./organizations.js";
+import { AccessControl } from "./access-control.js";
+import type { Pool } from "pg";
 import type { AppConfig } from "./config.js";
 
 const path = "openapi/v1.json";
@@ -34,6 +41,11 @@ export async function verifyOpenApi(): Promise<void> {
   } as AppConfig;
   const routes: string[] = [];
   const app = buildApp(config, { routeCollector: routes });
+  const access = new AccessControl(config);
+  const organizations = new OrganizationRepository();
+  const pool = {} as Pool;
+  registerPrivacyRoutes(app, access, new PrivacyService(pool, organizations));
+  registerComplianceRoutes(app, access, new ComplianceService(pool, organizations, config));
   try {
     await app.ready();
     const actual = new Set(routes);
