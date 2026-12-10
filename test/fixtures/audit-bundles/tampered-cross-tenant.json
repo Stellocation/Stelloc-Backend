@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "organizationId": "f00dc82f-36eb-46cb-a12c-a12d92c140d2",
+  "requestedBy": "10e821fd-82b9-4abe-84d7-1f1453ad47bd",
+  "scope": "organization",
+  "exportedAt": "2026-12-02T09:00:00.000Z",
+  "verifiedChainHead": "847a9b98537a4e1cceca74bdac36d68e64b1dcc9ca1c2c82a00b51aba955ae5a",
+  "records": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "organizationId": "f00dc82f-36eb-46cb-a12c-a12d92c140d2",
+      "actorMemberId": "10e821fd-82b9-4abe-84d7-1f1453ad47bd",
+      "eventType": "member_created",
+      "data": {
+        "targetMemberId": "fd2395cf-f03d-47c4-8b98-7ff914b0c646"
+      },
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "sequence": 1,
+      "previousHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "recordHash": "80582458b3daaeda99517d3e18169db32d4ff1fda66a8ec9af8daeea381a9e73"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "organizationId": "f00dc82f-36eb-46cb-a12c-a12d92c140d2",
+      "actorMemberId": "10e821fd-82b9-4abe-84d7-1f1453ad47bd",
+      "eventType": "role_granted",
+      "data": {
+        "role": "approver"
+      },
+      "createdAt": "2026-12-01T10:01:00.000Z",
+      "sequence": 2,
+      "previousHash": "80582458b3daaeda99517d3e18169db32d4ff1fda66a8ec9af8daeea381a9e73",
+      "recordHash": "f042024bdc1f864bf3d328e8ed4620d1e22710411c0f75bd276d4d346f9f9830"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "organizationId": "9b3e0c7a-5d41-4f2b-8c6e-1a2b3c4d5e6f",
+      "actorMemberId": "fd2395cf-f03d-47c4-8b98-7ff914b0c646",
+      "eventType": "allocation_created",
+      "data": {
+        "allocationRef": "synthetic-allocation-1",
+        "asset": "XLM"
+      },
+      "createdAt": "2026-12-01T10:02:00.000Z",
+      "sequence": 3,
+      "previousHash": "f042024bdc1f864bf3d328e8ed4620d1e22710411c0f75bd276d4d346f9f9830",
+      "recordHash": "823967dd9f6d13f536d0ed779f4b1572c65d28d0b110b79192cf8dfe1ac74049"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "organizationId": "f00dc82f-36eb-46cb-a12c-a12d92c140d2",
+      "actorMemberId": "10e821fd-82b9-4abe-84d7-1f1453ad47bd",
+      "eventType": "payment_requested",
+      "data": {
+        "paymentRef": "synthetic-payment-1"
+      },
+      "createdAt": "2026-12-01T10:03:00.000Z",
+      "sequence": 4,
+      "previousHash": "823967dd9f6d13f536d0ed779f4b1572c65d28d0b110b79192cf8dfe1ac74049",
+      "recordHash": "874671f939a2db4ba5fe7ad8d92b8125a5d2c67c5bb8378527bd74f2a458cc79"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "organizationId": "f00dc82f-36eb-46cb-a12c-a12d92c140d2",
+      "actorMemberId": "fd2395cf-f03d-47c4-8b98-7ff914b0c646",
+      "eventType": "payment_executed",
+      "data": {
+        "paymentRef": "synthetic-payment-1",
+        "status": "settled"
+      },
+      "createdAt": "2026-12-01T10:04:00.000Z",
+      "sequence": 5,
+      "previousHash": "874671f939a2db4ba5fe7ad8d92b8125a5d2c67c5bb8378527bd74f2a458cc79",
+      "recordHash": "847a9b98537a4e1cceca74bdac36d68e64b1dcc9ca1c2c82a00b51aba955ae5a"
+    }
+  ],
+  "signatureAlgorithm": "HMAC-SHA256",
+  "signature": "637ad71dc25015012647ba40312a703d1ba0e2c3fbeb8117d37c77ace3cd977e",
+  "integrityVerified": true
+}

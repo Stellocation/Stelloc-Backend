@@ -121,7 +121,10 @@ npm run check
 npm run test:db
 npm run test:integration
 npm run deployment:verify -- https://api.example.org https://app.example.org
+npm run verify:audit -- audit-bundle.json --key-file audit-signing-key.txt
 ```
+
+Auditors can verify an exported immutable-audit manifest fully offline; see [offline audit-bundle verification](docs/audit-bundle-verification.md) for the bundle format, trusted key distribution, exit codes and limitations.
 
 `npm run check` runs formatting, typechecking, unit tests, build, OpenAPI verification, and coverage thresholds. The real Testnet evidence reader is separate by design:
 
